@@ -3,7 +3,7 @@
 
   const db = window.GAME_DB;
   const {showroom: studio} = db.rules;
-  const {clamp, mix, resolve} = window.ApexPhysics;
+  const {clamp, mix, resolve, paintOf} = window.ApexPhysics;
   const tau = Math.PI * 2;
   const smooth = (a, b, value) => {
     const u = clamp((value - a) / (b - a), 0, 1);
@@ -58,6 +58,27 @@
     return mesh;
   }
 
+  function curvedPanel(parent, material, contour, project) {
+    const outline = contour.map(([x, y]) => new THREE.Vector2(x, y));
+    const positions = [];
+    const steps = Math.max(2, Math.round(studio.crossSegments / 4));
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline, [])) {
+      const [[x, y], [bx, by], [cx, cy]] = [contour[i], contour[j], contour[k]];
+      const point = (u, v) => project(x + ((bx - x) * u + (cx - x) * v) / steps,
+        y + ((by - y) * u + (cy - y) * v) / steps);
+      for (let u = 0; u < steps; u++) {
+        for (let v = 0; v < steps - u; v++) {
+          positions.push(...point(u, v), ...point(u + 1, v), ...point(u, v + 1));
+          if (u + v < steps - 1) positions.push(...point(u + 1, v), ...point(u + 1, v + 1), ...point(u, v + 1));
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    parent.add(new THREE.Mesh(geometry, material));
+  }
+
   function piping(parent, material, points, thickness, loop = false) {
     const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)), loop, 'centripetal');
     parent.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(points.length * 4, 20), thickness, 8, loop), material));
@@ -110,7 +131,55 @@
     };
   }
 
-  function shell(parent, material, body, tireRadius) {
+  function openCabin(parent, material, cabin, top, halfWidth, cabinZ, length, roof) {
+    const cockpit = (t, x, lift) => {
+      const z = cabinZ(t) / length;
+      return top(z, x / halfWidth(z), lift);
+    };
+    skin(parent, material.gap, (u, v) => {
+      const t = mix(0.20, 0.79, v);
+      const span = 0.58 * Math.sin(v * Math.PI) ** 0.35;
+      return cockpit(t, (u * 2 - 1) * span, 0.019);
+    }, 26, 42);
+    for (const sign of [-1, 1]) {
+      const trim = Array.from({length: 20}, (_, i) => {
+        const t = mix(0.21, 0.785, i / 19);
+        return cockpit(t, sign * 0.58 * Math.sin(i / 19 * Math.PI) ** 0.35, 0.028);
+      });
+      piping(parent, material.carbon, trim, 0.014);
+      const mount = cockpit(0.53, sign * 0.242, 0.07);
+      const seat = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), material.tireSide);
+      seat.scale.set(0.123, 0.16, 0.072);
+      seat.rotation.x = -0.22;
+      seat.position.set(...mount);
+      parent.add(seat);
+      const rest = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 16), material.carbon);
+      rest.scale.set(0.068, 0.080, 0.063);
+      rest.position.set(mount[0], mount[1] + 0.133, mount[2] - 0.028);
+      parent.add(rest);
+      if (roof.profile !== 0) {
+        skin(parent, roof.profile === 3 || roof.profile === 6 ? material.carbon : material.paint, (u, v) => {
+          const t = mix(0.62, 0.90, v);
+          const width = Math.sin(v * Math.PI) ** 0.55;
+          const x = sign * (0.26 + (u - 0.5) * 0.40 * width);
+          return cockpit(t, x, 0.022 + (roof.profile === 4 ? 0.075 : 0.149) * width * Math.sin(u * Math.PI));
+        }, 18, 38);
+      }
+    }
+    const screen = (u, v) => {
+      const x = (u * 2 - 1) * mix(0.92, 0.82, v);
+      const t = mix(0.047, 0.258, v);
+      return cabin(t, x, mix(0.05, 0.86, v), 0.005);
+    };
+    skin(parent, material.window, screen, 38, 20);
+    piping(parent, material.carbon, Array.from({length: 19}, (_, i) => screen(i / 18, 1)), 0.009);
+    if (roof.profile === 4) {
+      piping(parent, material.metal, [[-0.47,0.031],[-0.30,0.14],[0,0.17],[0.30,0.14],[0.47,0.031]]
+        .map(([x,y]) => cockpit(0.625, x, y)), 0.028);
+    }
+  }
+
+  function shell(parent, material, body, tireRadius, rideHeight) {
     const {platform, hood, roof, rearFender, frontFender, frontBumper, rearBumper, door, deck} = body;
     const width = platform.width / 2;
     const length = platform.length / 2;
@@ -122,7 +191,11 @@
     const offsets = [0.012, 0, 0.025, 0, 0, 0, 0.024, 0, 0.025];
     const panels = [rearBumper, null, rearFender, null, null, null, frontFender, null, frontBumper];
     const flare = [0, 1, 2, 3, 2.8, 0.8, 3.3];
-    const sideProfile = stations.map((t, i) => [t, widths[i] + offsets[i] * flare[panels[i]?.profile ?? 0]]);
+    const sideProfile = stations.map((t, i) => {
+      const panel = panels[i];
+      const widening = panel?.fascia ? panel.fascia.flare * 0.30 : offsets[i] * flare[panel?.profile ?? 0];
+      return [t, widths[i] + widening];
+    });
     const height = index => form?.bodyHeights[index] ?? 0;
     const topProfile = [
       [-1, platform.tailHeight - 0.055 + height(0) + (deck.profile === 4 ? 0.049 : 0)],
@@ -132,8 +205,8 @@
       [1, platform.hoodHeight - 0.099 + height(4)],
     ];
     const halfWidth = t => width * spline(sideProfile, t);
-    const noseSweep = [0, 0.019, 0.038, 0.057, 0.047, 0.017, -0.010][frontBumper.profile];
-    const tailSweep = rearBumper.profile >= 4 ? [0.002, -0.024, 0.038][rearBumper.profile - 4] : 0;
+    const noseSweep = frontBumper.fascia?.sweep ?? [0, 0.019, 0.038, 0.057, 0.047, 0.017, -0.010][frontBumper.profile];
+    const tailSweep = rearBumper.fascia?.sweep ?? ([0.002, -0.024, 0.038][rearBumper.profile - 4] ?? 0);
     const sweep = (t, x) => t * length - Math.sign(t) *
       (t > 0 ? (form?.frontSweep ?? 0.115) + noseSweep : (form?.rearSweep ?? (0.115 + noseSweep)) + tailSweep) *
       Math.abs(x) ** (form?.sweepPower ?? 3) * smooth(0.66, 1, Math.abs(t));
@@ -163,15 +236,16 @@
       const distance = Math.abs(Math.abs(t) - wheelT) * length;
       const radius = tireRadius + 0.022;
       const edgeBlend = 1 - smooth(radius - 0.013, radius + 0.028, distance);
-      return mix(ground, tireRadius + Math.sqrt(Math.max(0, radius ** 2 - distance ** 2)), edgeBlend);
+      return mix(ground, tireRadius - rideHeight + Math.sqrt(Math.max(0, radius ** 2 - distance ** 2)), edgeBlend);
     };
     const side = (t, u, sign, offset = 0) => {
       const edge = top(t, sign);
       const lip = bell(wheelT, 0.18, t) + bell(-wheelT, 0.20, t);
       const slot = [0.046, 0.063, 0.080, 0.097, 0.077, 0.109, 0.136][door.profile];
       const sideCut = slot * (form?.pinch ?? 1) * bell(-0.03, 0.32, t) * Math.sin(Math.PI * u) ** 2;
+      const crease = (form?.waistCrease ?? 0) * bell(-0.06, 0.53, t) * bell(0.60 + t * 0.31, 0.081, u);
       const x = Math.abs(edge[0]) * (0.89 + 0.11 * u ** 0.48) +
-        (0.020 + lip * 0.022) * Math.sin(Math.PI * u) - sideCut;
+        (0.020 + lip * 0.022) * Math.sin(Math.PI * u) - sideCut - crease;
       return [sign * (x + offset), mix(Math.min(edge[1] - 0.016, archBottom(t)), edge[1], u), edge[2]];
     };
     const face = (direction, x, fraction, offset = 0) => {
@@ -209,6 +283,12 @@
     };
     const cabinCap = (front, rear, glass, trim = 0) => skin(parent, glass, (u, v) =>
       cabin(mix(front, rear, v), (u * 2 - 1) * (1 - trim), 1, 0.006), transversal, Math.ceil(longitudinal * (rear - front)));
+    if (form?.openTop && ![2, 5].includes(roof.profile)) {
+      openCabin(parent, material, cabin, top, halfWidth, cabinZ, length, roof);
+      const back = deck.profile === 5 ? material.window : [2, 3, 6].includes(deck.profile) ? material.carbon : material.paint;
+      skin(parent, back, (u, v) => cabin(mix(0.83, 1, v), u * 2 - 1, 0.50, 0.007), transversal, 24);
+      return {top, side, face, width, length, wheelT, halfWidth, cabinZ};
+    }
     cabinCap(0, 0.31, material.window);
     if (roof.profile === 4) {
       cabinCap(0.31, 0.55, material.carbon);
@@ -402,28 +482,86 @@
     }
   }
 
+  function fittedOptics(parent, mat, optics, light, surface) {
+    for (const item of optics) {
+      const base = surface(item.surface);
+      const onPanel = (x, y, depth) => base(x, y, depth + (item.surface === 'face' ? 0.040 : 0));
+      curvedPanel(parent, mat.lens, item.housing, (x, y) => onPanel(x, y, 0.021));
+      piping(parent, mat.carbon, item.housing.map(([x, y]) => onPanel(x, y, 0.026)), 0.006, true);
+      for (const trace of item.traces) {
+        const points = trace.map(([x, y]) => onPanel(x, y, 0.039));
+        const [first, last] = [trace[0], trace.at(-1)];
+        const loop = first[0] === last[0] && first[1] === last[1];
+        piping(parent, light, loop ? points.slice(0, -1) : points, 0.009, loop);
+      }
+      for (const [x, y, rx, ry] of item.rings) {
+        piping(parent, light, ellipse(26, a => onPanel(x + rx * Math.cos(a), y + ry * Math.sin(a), 0.040)), 0.007, true);
+      }
+      for (const [x, y, w, h] of item.tiles) {
+        skin(parent, light, (u, v) => onPanel(x + (u - 0.5) * w, y + (v - 0.5) * h, 0.042), 4, 3);
+      }
+    }
+  }
+
+  function customIntake(parent, mat, outline, face, profile) {
+    curvedPanel(parent, mat.gap, outline, (x, y) => face(x, y, 0.036));
+    piping(parent, mat.rim, outline.map(([x, y]) => face(x, y, 0.043)), 0.009, true);
+    const vertical = profile === 2 || profile === 5 || profile === 6;
+    const points = vertical ? outline.map(([x, y]) => [y, x]) : outline;
+    const lines = [9, 6, 12, 3, 8, 10, 5][profile];
+    const bounds = points.map(point => point[1]);
+    for (let i = 1; i <= lines; i++) {
+      const level = mix(Math.min(...bounds), Math.max(...bounds), i / (lines + 1));
+      const cuts = [];
+      for (let j = 0; j < points.length; j++) {
+        const a = points[j];
+        const b = points[(j + 1) % points.length];
+        if ((a[1] <= level) === (b[1] <= level)) continue;
+        cuts.push(mix(a[0], b[0], (level - a[1]) / (b[1] - a[1])));
+      }
+      cuts.sort((a, b) => a - b);
+      for (let j = 0; j + 1 < cuts.length; j += 2) {
+        const span = cuts[j + 1] - cuts[j];
+        if (span < 0.04) continue;
+        const bar = [0.05, 0.50, 0.95].map(t => {
+          const point = cuts[j] + t * span;
+          return vertical ? face(level, point, 0.046) : face(point, level, 0.046);
+        });
+        piping(parent, mat.carbon, bar, profile === 3 ? 0.008 : 0.0047);
+      }
+    }
+  }
+
   function fascia(parent, mat, body, form) {
     const {face, top, length} = form;
     const {frontBumper, rearBumper, headlights, taillights, grille, hood} = body;
     const front = (x, y, offset = 0.012) => face(1, x, y, offset);
     const rear = (x, y, offset = 0.012) => face(-1, x, y, offset);
     const nose = frontBumper.profile;
+    const customNose = frontBumper.fascia;
     const radius = [0.39, 0.465, 0.54, 0.615, 0.72, 0.595, 0.39][nose];
-    const aperture = [
+    if (customNose) {
+      for (const outline of customNose.mouths) customIntake(parent, mat, outline, front, grille.profile);
+      for (const blade of customNose.blades) {
+        piping(parent, mat.carbon, blade.map(([x, y]) => front(x, y, 0.076)), 0.019);
+      }
+    } else {
+      const aperture = [
       ellipse(32, angle => [Math.cos(angle) * radius, 0.36 + Math.sin(angle) * 0.219]),
       null, null, null,
       ellipse(36, angle => [Math.cos(angle) * radius, 0.39 + Math.sin(angle) * 0.263]),
       [[-radius, 0.23], [-radius + 0.14, 0.61], [-0.14, 0.59], [0.14, 0.59], [radius - 0.14, 0.61], [radius, 0.23], [0.45, 0.16], [-0.45, 0.16]],
       [[-0.32, 0.19], [-radius, 0.42], [-0.26, 0.69], [0.26, 0.69], [radius, 0.42], [0.32, 0.19]],
-    ][nose] ?? [[-radius, 0.27], [-radius + 0.095, 0.55], [radius - 0.095, 0.55], [radius, 0.27], [radius * 0.76, 0.17], [-radius * 0.76, 0.17]];
-    shape(parent, mat.gap, aperture, (x, y) => front(x, y, nose < 4 ? 0.017 : 0.039));
-    piping(parent, nose === 4 ? mat.rim : mat.carbon, aperture.map(([x, y]) => front(x, y, nose < 4 ? 0.021 : 0.046)), nose === 4 ? 0.015 : 0.013, true);
-    grilleFins(parent, mat, grille.profile, radius, (x, y, offset) => front(x, y, offset + (nose < 4 ? 0.008 : 0.027)));
-    if (nose === 5) {
-      skin(parent, mat.paint, (u, v) => front(mix(-0.83, 0.83, u), 0.36 + 0.13 * Math.abs(2 * u - 1) + v * 0.078, 0.060), 42, 7);
+      ][nose] ?? [[-radius, 0.27], [-radius + 0.095, 0.55], [radius - 0.095, 0.55], [radius, 0.27], [radius * 0.76, 0.17], [-radius * 0.76, 0.17]];
+      shape(parent, mat.gap, aperture, (x, y) => front(x, y, nose < 4 ? 0.017 : 0.039));
+      piping(parent, nose === 4 ? mat.rim : mat.carbon, aperture.map(([x, y]) => front(x, y, nose < 4 ? 0.021 : 0.046)), nose === 4 ? 0.015 : 0.013, true);
+      grilleFins(parent, mat, grille.profile, radius, (x, y, offset) => front(x, y, offset + (nose < 4 ? 0.008 : 0.027)));
+      if (nose === 5) {
+        skin(parent, mat.paint, (u, v) => front(mix(-0.83, 0.83, u), 0.36 + 0.13 * Math.abs(2 * u - 1) + v * 0.078, 0.060), 42, 7);
+      }
     }
 
-    const splitter = [0.041, 0.075, 0.109, 0.143, 0.035, 0.133, 0.181][nose];
+    const splitter = customNose?.lip ?? [0.041, 0.075, 0.109, 0.143, 0.035, 0.133, 0.181][nose];
     skin(parent, mat.carbon, (u, v) => {
       const x = u * 2 - 1;
       return front(x, 0.061 + 0.028 * Math.abs(x), mix(-0.066, splitter * (0.79 + 0.21 * Math.abs(x)), v));
@@ -437,23 +575,28 @@
       piping(parent, mat.rim, duct.map(([x, t]) => top(t, x, 0.032)), 0.007, true);
     }
     for (const sign of [-1, 1]) {
-      const outer = [
+      const outer = customNose?.corners ?? ([
         ellipse(24, a => [0.73 + Math.cos(a) * 0.174, 0.35 + 0.179 * Math.sin(a)]),
         null, null, null,
         [[0.81, 0.30], [0.88, 0.52], [0.96, 0.57], [0.945, 0.34]],
         [[0.68, 0.27], [0.71, 0.51], [0.97, 0.64], [0.98, 0.34]],
         [[0.52, 0.27], [0.59, 0.55], [0.91, 0.74], [0.982, 0.61], [0.966, 0.31], [0.84, 0.18]],
-      ][nose] ?? [[radius + 0.08, 0.24], [radius + 0.055, 0.58], [0.96, 0.74], [0.96, 0.36], [0.85, 0.23]];
+      ][nose] ?? [[radius + 0.08, 0.24], [radius + 0.055, 0.58], [0.96, 0.74], [0.96, 0.36], [0.85, 0.23]]);
       const atFront = (x, y, offset) => front(x * sign, y, offset);
-      shape(parent, mat.gap, outer, (x, y) => atFront(x, y, nose < 4 ? 0.017 : 0.037));
-      piping(parent, mat.carbon, outer.map(([x, y]) => atFront(x, y, nose < 4 ? 0.022 : 0.042)), 0.012, true);
+      if (customNose && outer.length) customIntake(parent, mat, outer, atFront, grille.profile);
+      else if (!customNose) {
+        shape(parent, mat.gap, outer, (x, y) => atFront(x, y, nose < 4 ? 0.017 : 0.037));
+        piping(parent, mat.carbon, outer.map(([x, y]) => atFront(x, y, nose < 4 ? 0.022 : 0.042)), 0.012, true);
+      }
       if ([2, 3, 6].includes(nose)) {
         piping(parent, mat.carbon, [[0.94, 0.48], [0.76, 0.45], [radius + 0.085, 0.35]].map(([x, y]) =>
           atFront(x, y, 0.049)), 0.015);
       }
 
       const lensAt = (x, t, offset = 0.014) => top(t, x * sign, offset);
-      if (headlights.profile >= 4) {
+      if (headlights.optics) {
+        fittedOptics(parent, mat, headlights.optics, mat.pale, name => name === 'face' ? atFront : lensAt);
+      } else if (headlights.profile >= 4) {
         newHeadlamp(parent, mat, headlights.profile, lensAt, atFront);
       } else {
         const head = [
@@ -495,33 +638,48 @@
       }
     }
     const bumper = rearBumper.profile;
-    const diffuser = [
+    const customTail = rearBumper.fascia;
+    if (customTail) {
+      for (const outline of customTail.diffusers) {
+        curvedPanel(parent, mat.carbon, outline, (x, y) => rear(x, y, 0.036));
+        piping(parent, mat.rim, outline.map(([x, y]) => rear(x, y, 0.048)), 0.007, true);
+      }
+    } else {
+      const diffuser = [
       [[-0.89, 0.10], [-0.73, 0.32], [-0.41, 0.30], [-0.27, 0.52], [0.27, 0.52], [0.41, 0.30], [0.73, 0.32], [0.89, 0.10], [0.73, 0.026], [-0.73, 0.026]],
       [[-0.978, 0.07], [-0.89, 0.47], [-0.50, 0.49], [-0.27, 0.32], [0.27, 0.32], [0.50, 0.49], [0.89, 0.47], [0.978, 0.07], [0.66, 0.022], [-0.66, 0.022]],
       [[-0.94, 0.12], [-0.91, 0.42], [-0.43, 0.44], [-0.22, 0.28], [0.22, 0.28], [0.43, 0.44], [0.91, 0.42], [0.94, 0.12], [0.70, 0.053], [0.20, 0.082], [0, 0.023], [-0.20, 0.082], [-0.70, 0.053]],
-    ][bumper - 4] ?? [[-0.94, 0.11], [-0.80, 0.48], [-0.30, 0.37], [0.30, 0.37], [0.80, 0.48], [0.94, 0.11], [0.78, 0.021], [-0.78, 0.021]];
-    shape(parent, mat.carbon, diffuser, (x, y) => rear(x, y, bumper < 4 ? 0.012 : 0.037));
-    const finCount = [0, 3, 5, 6, 2, 4, 7][bumper];
+      ][bumper - 4] ?? [[-0.94, 0.11], [-0.80, 0.48], [-0.30, 0.37], [0.30, 0.37], [0.80, 0.48], [0.94, 0.11], [0.78, 0.021], [-0.78, 0.021]];
+      shape(parent, mat.carbon, diffuser, (x, y) => rear(x, y, bumper < 4 ? 0.012 : 0.037));
+    }
+    const finCount = customTail?.fins ?? [0, 3, 5, 6, 2, 4, 7][bumper];
     for (let i = 0; i < finCount; i++) {
       const x = (i + 1) / (finCount + 1) * 1.42 - 0.71;
       const pos = rear(x, 0.105, 0.044);
-      box(parent, mat.carbon, [0.022, 0.122 + bumper * 0.013, 0.19], pos);
+      box(parent, mat.carbon, [0.022, 0.122 + Math.min(bumper, 6) * 0.013, 0.19], pos);
     }
     const pipeOffsets = [[-0.72, 0.72], [-0.79, -0.66, 0.66, 0.79], [-0.15, 0.15], [-0.53, 0.53],
       [-0.16, 0, 0.16], [-0.74, 0.74], [-0.45, 0.45]][bumper];
-    for (const x of pipeOffsets) {
-      const position = rear(x, bumper === 4 ? 0.38 : Math.abs(x) > 0.5 ? 0.32 : 0.22, bumper < 4 ? 0.036 : 0.052);
-      if (bumper === 5 || bumper === 6) {
-        box(parent, mat.metal, [0.146, 0.064, 0.073], position);
-        box(parent, mat.gap, [0.122, 0.044, 0.075], [position[0], position[1], position[2] - 0.003]);
+    const pipes = customTail?.outlets ?? pipeOffsets.map(x => [x, bumper === 4 ? 0.38 : Math.abs(x) > 0.5 ? 0.32 : 0.22,
+      bumper === 5 || bumper === 6 ? 0.146 : 0.086, 0.064, bumper === 5 || bumper === 6 ? 'box' : 'round']);
+    for (const [x, y, width, height, kind] of pipes) {
+      const position = rear(x, y, bumper < 4 ? 0.036 : 0.052);
+      const opening = [position[0], position[1], position[2] - 0.003];
+      if (kind === 'box') {
+        box(parent, mat.metal, [width, height, 0.073], position);
+        box(parent, mat.gap, [width - 0.024, height - 0.020, 0.075], opening);
       } else {
-        cylinder(parent, mat.metal, 0.043, 0.072, position);
-        cylinder(parent, mat.gap, 0.034, 0.075, [position[0], position[1], position[2] - 0.003]);
+        cylinder(parent, mat.metal, width / 2, 0.072, position);
+        cylinder(parent, mat.gap, width / 2 - 0.009, 0.075, opening);
       }
     }
 
     const lamp = (x, y) => rear(x, y, 0.032);
     for (const sign of [-1, 1]) {
+      if (taillights.optics) {
+        fittedOptics(parent, mat, taillights.optics, mat.red, () => (x, y, offset) => rear(x * sign, y, offset));
+        continue;
+      }
       if (taillights.profile >= 4) {
         newTaillamp(parent, mat, taillights.profile, (x, y, offset) => rear(x * sign, y, offset + 0.014));
         continue;
@@ -781,12 +939,17 @@
 
   function model(build) {
     const car = resolve(build);
-    const material = palette(db.paints.find(paint => paint.id === build.paint));
+    const material = palette(paintOf(build.paint));
     const parent = new THREE.Group();
-    parent.userData.length = car.body.platform.length;
-    const form = shell(parent, material, car.body, car.parts.tires.radius);
-    fascia(parent, material, car.body, form);
-    sideDetails(parent, material, car.body, form);
+    parent.userData.platform = car.body.platform;
+    parent.userData.coat = material.paint;
+    const body = new THREE.Group();
+    const rise = car.tuning.rideHeight.offset;
+    body.position.y = rise;
+    parent.add(body);
+    const form = shell(body, material, car.body, car.parts.tires.radius, rise);
+    fascia(body, material, car.body, form);
+    sideDetails(body, material, car.body, form);
     for (const axle of ['front', 'rear']) {
       for (const sign of [-1, 1]) wheel(parent, material, car, axle, sign);
     }
@@ -859,13 +1022,13 @@
       if (!current) return;
       paper.width = host.clientWidth * 2;
       paper.height = host.clientHeight * 2;
-      const {body: {platform, spoiler}} = resolve(current);
-      const color = db.paints.find(paint => paint.id === current.paint).color;
+      const {body: {platform, spoiler}, tuning: {rideHeight}} = resolve(current);
+      const {color} = paintOf(current.paint);
       const w = paper.width;
       const h = paper.height;
       const scale = Math.min(w / (platform.length + 1), h / 2.2);
       const x = value => w / 2 + value * scale;
-      const y = value => h * 0.65 - value * scale;
+      const y = value => h * 0.65 - (value + rideHeight.offset) * scale;
       const front = platform.length / 2;
       const wheelbase = platform.wheelbase / 2;
       const peak = platform.cabin;
@@ -895,29 +1058,26 @@
       for (const sign of [-1, 1]) {
         canvas.fillStyle = '#080c10';
         canvas.beginPath();
-        canvas.arc(x(wheelbase * sign), y(0.32), scale * 0.34, 0, tau);
+        canvas.arc(x(wheelbase * sign), y(0.32 - rideHeight.offset), scale * 0.34, 0, tau);
         canvas.fill();
         canvas.fillStyle = '#748088';
         canvas.beginPath();
-        canvas.arc(x(wheelbase * sign), y(0.32), scale * 0.223, 0, tau);
+        canvas.arc(x(wheelbase * sign), y(0.32 - rideHeight.offset), scale * 0.223, 0, tau);
         canvas.fill();
       }
     }
     new ResizeObserver(draw).observe(host);
-    return {setBuild(build) { current = build; draw(); }, setView() {}};
+    return {setBuild(build) { current = build; draw(); }, setView() {}, setPartView() {}};
   }
 
-  function create(host) {
+  function studioRenderer() {
     let renderer;
     try {
-      if (!window.THREE) return schematic(host);
+      if (!window.THREE) return null;
       renderer = new THREE.WebGLRenderer({alpha: true, antialias: true, powerPreference: 'high-performance'});
     } catch {
-      return schematic(host);
+      return null;
     }
-
-    host.replaceChildren(renderer.domElement);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = studio.exposure;
     const scene = new THREE.Scene();
@@ -925,7 +1085,7 @@
       scene.environment = lighting(renderer).texture;
     } catch {
       renderer.dispose();
-      return schematic(host);
+      return null;
     }
     scene.add(new THREE.HemisphereLight('#e0edff', '#465668', 1.24));
     const key = new THREE.DirectionalLight('#fff2e2', 2.7);
@@ -935,15 +1095,69 @@
     edge.position.set(4, 3, -4);
     scene.add(edge, floorShadow());
     const camera = new THREE.PerspectiveCamera(studio.fieldOfView, 1, 0.1, 38);
-    const defaultLength = resolve(db.defaultBuild).body.platform.length;
+    return {renderer, scene, camera};
+  }
+
+  const defaultPlatform = resolve(db.defaultBuild).body.platform;
+  const studioFocus = [0, studio.focusHeight, 0];
+
+  function frameCamera(camera, platform, orbit, elevation, distance, focus) {
+    const radius = distance * Math.max(1, 1.34 / camera.aspect) * Math.max(1, platform.length / defaultPlatform.length);
+    const [x, y, z] = focus;
+    camera.position.set(x + Math.sin(orbit) * Math.cos(elevation) * radius, y + Math.sin(elevation) * radius,
+      z + Math.cos(orbit) * Math.cos(elevation) * radius);
+    camera.lookAt(x, y, z);
+  }
+
+  function geometryKey(build) {
+    return JSON.stringify([build.body, build.parts.wheels, build.parts.tires, build.parts.brakes, build.tuning.rideHeight]);
+  }
+
+  function photoKey(build) {
+    return geometryKey(build) + ':' + build.paint;
+  }
+
+  let photoStudio;
+  function capture(build) {
+    if (photoStudio === undefined) photoStudio = studioRenderer();
+    if (!photoStudio) return null;
+    const {renderer, scene, camera} = photoStudio;
+    if (renderer.getContext().isContextLost()) return null;
+    const car = model(build);
+    try {
+      renderer.setSize(studio.captureWidth, studio.captureHeight, false);
+      camera.aspect = studio.captureWidth / studio.captureHeight;
+      camera.updateProjectionMatrix();
+      frameCamera(camera, car.userData.platform, studio.orbit, studio.elevation, studio.distance, studioFocus);
+      scene.add(car);
+      renderer.render(scene, camera);
+      const image = renderer.domElement.toDataURL('image/webp');
+      return image === 'data:,' ? null : image;
+    } finally {
+      scene.remove(car);
+      clearModel(car);
+    }
+  }
+
+  function create(host) {
+    const context = studioRenderer();
+    if (!context) return schematic(host);
+    const {renderer, scene, camera} = context;
+    host.replaceChildren(renderer.domElement);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     let orbit = studio.orbit;
     let elevation = studio.elevation;
+    let distance = studio.distance;
+    let focus = studioFocus;
     let targetOrbit = orbit;
     let targetElevation = elevation;
+    let targetDistance = distance;
+    let targetFocus = focus;
     let frame;
     let car;
     let currentView;
     let current;
+    let currentPaint;
     let grab;
     let fallback;
 
@@ -951,16 +1165,23 @@
       frame = 0;
       orbit = mix(orbit, targetOrbit, 0.19);
       elevation = mix(elevation, targetElevation, 0.19);
-      const distance = studio.distance * Math.max(1, 1.34 / camera.aspect) *
-        Math.max(1, (car?.userData.length ?? defaultLength) / defaultLength);
-      camera.position.set(Math.sin(orbit) * Math.cos(elevation) * distance, studio.focusHeight + Math.sin(elevation) * distance,
-        Math.cos(orbit) * Math.cos(elevation) * distance);
-      camera.lookAt(0, studio.focusHeight, 0);
+      distance = mix(distance, targetDistance, 0.19);
+      focus = focus.map((component, i) => mix(component, targetFocus[i], 0.19));
+      frameCamera(camera, car?.userData.platform ?? defaultPlatform, orbit, elevation, distance, focus);
       renderer.render(scene, camera);
-      if (Math.abs(orbit - targetOrbit) + Math.abs(elevation - targetElevation) > 0.001) requestDraw();
+      const remaining = Math.abs(orbit - targetOrbit) + Math.abs(elevation - targetElevation) +
+        Math.abs(distance - targetDistance) + Math.hypot(...focus.map((component, i) => component - targetFocus[i]));
+      if (remaining > 0.001) requestDraw();
     }
     function requestDraw() {
       if (!frame && !fallback) frame = requestAnimationFrame(draw);
+    }
+    function aim(angle, tilt, range, center) {
+      targetOrbit = orbit + Math.atan2(Math.sin(angle - orbit), Math.cos(angle - orbit));
+      targetElevation = tilt;
+      targetDistance = range;
+      targetFocus = center;
+      requestDraw();
     }
     const observer = new ResizeObserver(() => {
       const {clientWidth: width, clientHeight: height} = host;
@@ -981,8 +1202,8 @@
     });
     element.addEventListener('pointermove', event => {
       if (!grab) return;
-      targetOrbit += (event.clientX - grab[0]) * 0.009;
-      targetElevation = clamp(targetElevation + (event.clientY - grab[1]) * 0.006, 0.06, 0.69);
+      targetOrbit -= (event.clientX - grab[0]) * 0.009;
+      targetElevation = clamp(targetElevation + (event.clientY - grab[1]) * 0.006, 0.06, Math.max(0.69, targetElevation));
       grab = [event.clientX, event.clientY];
       requestDraw();
     });
@@ -1001,9 +1222,21 @@
       setBuild(build) {
         current = build;
         if (fallback) return fallback.setBuild(build);
-        const view = JSON.stringify([build.body, build.parts.wheels, build.parts.tires, build.parts.brakes, build.paint]);
-        if (view === currentView) return;
+        const view = geometryKey(build);
+        if (view === currentView) {
+          if (build.paint !== currentPaint) {
+            const coat = car.userData.coat;
+            const paint = paintOf(build.paint);
+            coat.color.set(paint.color);
+            coat.metalness = paint.metalness;
+            coat.roughness = paint.roughness;
+            currentPaint = build.paint;
+            requestDraw();
+          }
+          return;
+        }
         currentView = view;
+        currentPaint = build.paint;
         if (car) {
           scene.remove(car);
           clearModel(car);
@@ -1014,12 +1247,17 @@
       },
       setView(view) {
         const angle = {front: 0, threeQuarter: studio.orbit, side: -Math.PI / 2, rear: -Math.PI + 0.31}[view];
-        targetOrbit = orbit + Math.atan2(Math.sin(angle - orbit), Math.cos(angle - orbit));
-        targetElevation = studio.elevation;
-        requestDraw();
+        aim(angle, studio.elevation, studio.distance, studioFocus);
+      },
+      setPartView(slot) {
+        const shot = studio.partViews[slot];
+        const platform = car?.userData.platform ?? defaultPlatform;
+        const [x, y, z] = shot.focus;
+        aim(shot.orbit, shot.elevation, shot.distance, [x * platform.width / 2, y,
+          z * platform.length / 2 + (shot.followCabin ? platform.cabin : 0)]);
       },
     };
   }
 
-  window.ApexShowroom = {create, model, clearModel};
+  window.ApexShowroom = {create, model, clearModel, capture, photoKey};
 })();

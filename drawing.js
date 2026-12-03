@@ -2,7 +2,7 @@
   'use strict';
 
   const db = window.GAME_DB;
-  const {clamp, mix, resolve} = window.ApexPhysics;
+  const {clamp, mix, resolve, paintOf} = window.ApexPhysics;
   const tau = Math.PI * 2;
   const telemetryInk = {
     light: {
@@ -221,7 +221,21 @@
       ctx.scale(sign, 1);
       ctx.shadowColor = color;
       ctx.shadowBlur = 6;
-      if (front) {
+      if (part.optics) {
+        for (const optic of part.optics) {
+          const point = ([x, y]) => [x * 58, 86 - y * 44];
+          polygon(ctx, optic.housing.map(point), '#23323e', '#60717e', 1);
+          for (const trace of optic.traces) line(ctx, trace.map(point), color, 2.1);
+          for (const [x, y, rx, ry] of optic.rings) {
+            const [px, py] = point([x, y]);
+            oval(ctx, px, py, rx * 58, ry * 44, null, color, 1.8);
+          }
+          for (const [x, y, w, h] of optic.tiles) {
+            const [px, py] = point([x - w / 2, y + h / 2]);
+            roundBox(ctx, px, py, w * 58, h * 44, 1, color);
+          }
+        }
+      } else if (front) {
         if (profile === 0 || profile === 4) {
           oval(ctx, 35, 59, profile === 4 ? 8 : 15, 9, '#182a39', color, 2);
           oval(ctx, 51, 57, profile === 4 ? 6 : 4, 6, '#182a39', color, 2);
@@ -258,7 +272,7 @@
     const peak = chassis.cabin * 12;
     const raised = (chassis.height - 1.1) * 70;
     const length = (chassis.length - 4.5) * 16;
-    const color = build ? db.paints.find(paint => paint.id === build.paint).color : '#8ba5b3';
+    const color = build ? paintOf(build.paint).color : '#8ba5b3';
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -271,7 +285,13 @@
     ctx.beginPath();
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
-    if (chassis.form) {
+    if (chassis.form?.openTop) {
+      ctx.lineTo(51 + peak, 57);
+      ctx.quadraticCurveTo(55 + peak, 49, 67 + peak, 54);
+      ctx.lineTo(77 + peak, 55);
+      ctx.lineTo(89 + peak, top + 6);
+      ctx.lineTo(103 + peak, 56);
+    } else if (chassis.form) {
       for (const [t, fraction] of chassis.form.roofLine.slice().reverse()) {
         const z = chassis.cabin + (0.5 - t) * chassis.cabinLength;
         ctx.lineTo(mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction));
@@ -299,9 +319,13 @@
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#505f6e';
     ctx.stroke();
-    polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
-      [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
-    line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
+    if (chassis.form?.openTop) {
+      line(ctx, [[77 + peak, 55], [89 + peak, top + 6]], '#c3d4d7', 2);
+    } else {
+      polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
+        [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
+      line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
+    }
     line(ctx, [[51, 80], [53, 61], [91, 58], [92, 71], [86, 79]], '#344956', 1.2);
     const emphasis = '#f2e3a7';
     if (kind === 'door') polygon(ctx, [[55, 62], [90, 61], [87 - variant * 2, 78], [54, 79]], null, emphasis, 1.9);
@@ -331,6 +355,29 @@
     ctx.restore();
   }
 
+  function bumperArt(ctx, part) {
+    const data = part.fascia;
+    const rear = Boolean(data.diffusers);
+    polygon(ctx, [[12,75],[18,50],[43,36],[101,36],[126,50],[132,75],[116,88],[28,88]],
+      metal(ctx, 35, 91, '#acb8c1', '#324553'), '#718492', 2);
+    const point = ([x,y]) => [72 + x * 56,86 - y * 47];
+    for (const contour of data.mouths ?? data.diffusers) {
+      polygon(ctx, contour.map(point), '#1a2530', '#8295a2', 1.4);
+    }
+    if (rear) {
+      for (const [x,y,w,h,kind] of data.outlets) {
+        const [px,py] = point([x,y]);
+        if (kind === 'round') oval(ctx, px, py, w * 31, h * 30, '#111b27', '#a8bec8', 2);
+        else roundBox(ctx, px - w * 32, py - h * 30, w * 64, h * 60, 2, '#1a2530', '#a8bec8');
+      }
+    } else {
+      for (const sign of [-1,1]) {
+        if (data.corners.length) polygon(ctx, data.corners.map(([x,y]) => point([sign * x,y])), '#1a2530', '#8295a2', 1.2);
+      }
+      for (const bar of data.blades) line(ctx, bar.map(point), '#97a8b3', 2);
+    }
+  }
+
   function partImage(kind, part = {}, build) {
     const canvas = document.createElement('canvas');
     canvas.width = 144;
@@ -346,6 +393,7 @@
     else if (kind === 'suspension') suspension(ctx, part);
     else if (['brakes', 'tires', 'wheels'].includes(kind)) wheelArt(ctx, kind, part);
     else if (kind === 'headlights' || kind === 'taillights') lampArt(ctx, kind, part);
+    else if (kind === 'bumper' && part.fascia) bumperArt(ctx, part);
     else coupe(ctx, kind, part, build);
     return canvas;
   }

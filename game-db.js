@@ -36,6 +36,9 @@ window.GAME_DB = {
     "braking": "100–0 km/h",
     "aero": "다운포스 · 200 km/h",
     "powerUnit": "PS",
+    "hpUnit": "hp",
+    "zeroToHundred": "제로백 · 0–100 km/h",
+    "secondsUnit": "초",
     "massUnit": "kg",
     "ratioUnit": "PS/t",
     "gripUnit": "g",
@@ -53,8 +56,28 @@ window.GAME_DB = {
     "stageName": "디자인 스튜디오",
     "rotate": "드래그하여 회전",
     "paint": "도장 색상",
+    "paintChannels": "RGB",
+    "paintChannel": "{channel} 값",
+    "presetPaints": "프리셋 색상",
+    "savedPaints": "저장한 색상",
+    "savePaint": "색 저장",
+    "paintSaved": "{color} 색상을 저장했습니다.",
     "fallback": "현재 환경에서 3D 렌더링을 사용할 수 없어 외형을 도식으로 표시합니다.",
     "projectName": "차량 이름",
+    "vehicleGroup": "차량 그룹",
+    "garageSort": "정렬",
+    "garageSortTrack": "정렬 서킷",
+    "emptyGroup": "이 그룹에 저장된 차량이 없습니다.",
+    "garageShot": "{name} 사선 뷰",
+    "garageShotLoading": "3D 사선 뷰 준비 중",
+    "garageShotUnavailable": "현재 환경에서 3D 사선 뷰를 표시할 수 없습니다.",
+    "removeVehicle": "삭제",
+    "removeVehicleTitle": "차량을 삭제하시겠습니까?",
+    "removedVehicle": "{name} 삭제 완료",
+    "cancel": "취소",
+    "resetBuild": "부품 구성 초기화",
+    "buildReset": "부품과 세팅을 기본값으로 초기화했습니다.",
+    "adjustRideHeight": "서스펜션 높이 조절",
     "sectorShort": "S{number}",
     "configuration": "선택된 구성",
     "showroomViews": "차량 시점",
@@ -78,7 +101,7 @@ window.GAME_DB = {
     "telemetry": "속도 텔레메트리",
     "currentSpeed": "주행 속도",
     "results": "테스트 결과",
-    "bestForTrack": "차고 최고 기록",
+    "bestForTrack": "서킷 최고 기록",
     "track": "테스트 서킷",
     "trackMap": "서킷 지도",
     "speedChart": "거리별 속도 차트",
@@ -141,11 +164,29 @@ window.GAME_DB = {
       "orbit": -0.81, "elevation": 0.27, "distance": 6.55, "focusHeight": 0.61,
       "fieldOfView": 34, "panelSegments": 64, "crossSegments": 24, "wheelSegments": 72,
       "exposure": 1.34, "reflection": "#303b48", "edge": "#a4cced",
-      "categoryViews": {"frontBumper":"front","rearBumper":"rear","deck":"rear","grille":"front","spoiler":"rear","headlights":"front","taillights":"rear"}
+      "captureWidth":660, "captureHeight":400, "captureCache":48,
+      "partViews": {
+        "platform":{"orbit":-0.81,"elevation":0.27,"distance":6.55,"focus":[0,0.61,0]},
+        "hood":{"orbit":-0.41,"elevation":0.65,"distance":4.45,"focus":[0,0.66,0.57]},
+        "frontBumper":{"orbit":0,"elevation":0.15,"distance":3.85,"focus":[0,0.45,0.88]},
+        "rearBumper":{"orbit":-3.142,"elevation":0.14,"distance":3.88,"focus":[0,0.42,-0.88]},
+        "frontFender":{"orbit":-1.08,"elevation":0.40,"distance":4.00,"focus":[-0.62,0.64,0.60]},
+        "rearFender":{"orbit":-2.09,"elevation":0.42,"distance":4.12,"focus":[-0.62,0.65,-0.60]},
+        "door":{"orbit":-1.57,"elevation":0.22,"distance":4.25,"focus":[-0.65,0.57,0.02]},
+        "deck":{"orbit":-2.77,"elevation":0.62,"distance":4.20,"focus":[0,0.75,-0.58]},
+        "roof":{"orbit":-1.13,"elevation":1.03,"distance":4.54,"focus":[0,0.88,0],"followCabin":true},
+        "grille":{"orbit":0,"elevation":0.15,"distance":3.48,"focus":[0,0.43,0.91]},
+        "spoiler":{"orbit":-2.77,"elevation":0.39,"distance":4.12,"focus":[0,0.81,-0.80]},
+        "skirt":{"orbit":-1.57,"elevation":0.095,"distance":4.30,"focus":[-0.76,0.27,0]},
+        "mirror":{"orbit":-0.89,"elevation":0.42,"distance":3.90,"focus":[-0.88,0.86,0.34],"followCabin":true},
+        "headlights":{"orbit":-0.22,"elevation":0.34,"distance":3.85,"focus":[0,0.61,0.80]},
+        "taillights":{"orbit":-3.08,"elevation":0.24,"distance":3.82,"focus":[0,0.60,-0.86]}
+      }
     },
     "physics": {
       "gravity": 9.80665, "airDensity": 1.204, "speedScale": 3.6, "rpmToRad": 0.104719755,
-      "wattsPerPS": 735.49875, "fuelDensity": 0.746, "fuelLoad": 18, "rotatingWheelFactor": 1.68,
+      "wattsPerPS": 735.49875, "wattsPerHp":745.6998716, "fuelDensity": 0.746, "fuelLoad": 18, "rotatingWheelFactor": 1.68,
+      "launchStep":0.25,
       "rollingResistance": 0.012, "thermalAir": 23, "initialTireTemp": 68, "initialBrakeTemp": 125,
       "sampleMeters": 6, "trackSections": 48, "profilePasses": 4, "speedIterations": 13,
       "maxSpeed": 126, "minSpeed": 4, "balanceCurve": 0.85, "weightSensitivity": 0.11,
@@ -167,7 +208,8 @@ window.GAME_DB = {
         "roughPenalty":0.32,"unsprungPenalty":0.00135,"referenceUnsprung":125,
         "stiffnessLoss":0.105,"dampingLoss":0.081,"rimSupportLimit":0.09,"rimSupportScale":0.018,
         "widthReference":270,"widthPower":0.38,"shortCornerScale":83,"fastCornerSpeed":53,
-        "steeringRoughnessShare":0.4,"shiftBiasForAwd":0.26,"brakeFrontBias":0.62,"referenceRimRatio":27.7
+        "steeringRoughnessShare":0.4,"shiftBiasForAwd":0.26,"brakeFrontBias":0.62,"referenceRimRatio":27.7,
+        "rideCgShare":0.84
       },
       "thermal": {"brakeEnergy":0.91,"powerHeat":0.0028,"utilizationHeat":1.27,"lightLoadFuel":0.39}
     }
@@ -184,9 +226,15 @@ window.GAME_DB = {
       "roof": "double", "grille": "slates", "spoiler": "duck", "skirt": "carbon",
       "mirror": "blade", "headlights": "spear", "taillights": "ribbon"
     },
-    "tuning": {"finalDrive": "balanced", "camber": "street", "pressure": "balanced"},
-    "paint": "solar"
+    "tuning": {"finalDrive": "balanced", "camber": "street", "pressure": "balanced", "rideHeight":"factory"},
+    "paint": "solar",
+    "group": "group1"
   },
+  "garage": {
+    "groups":[{"id":"group1","name":"그룹 1"},{"id":"group2","name":"그룹 2"},{"id":"group3","name":"그룹 3"}],
+    "sorts":[{"id":"release","name":"최근 출시순"},{"id":"price","name":"낮은 가격순"},{"id":"lap","name":"랩타임순"}]
+  },
+  "customPaint": {"metalness":0.59,"roughness":0.24},
   "paints": [
     {"id":"solar","name":"솔라 코퍼","color":"#ca4821","metalness":0.65,"roughness":0.24},
     {"id":"acid","name":"애시드 라임","color":"#b8da29","metalness":0.49,"roughness":0.23},
@@ -321,10 +369,14 @@ window.GAME_DB = {
     "platform": {
       "label":"차체 플랫폼","detail":"도로 주행용 스포츠카의 비율, 엔진 위치, 구동과 하중 배분이 달라집니다.","icon":"platform",
       "options":[
-        {"id":"strada","name":"스트라다 MR","detail":"미드십 · 후륜 구동","benefit":"코너 탈출의 후륜 하중","tradeoff":"느린 코너에서 앞축 하중 부족","price":247000,"level":0,"mass":892,"front":0.445,"engineFront":0.32,"cg":0.467,"wheelbase":2.66,"width":1.99,"height":1.12,"length":4.52,"cabin":0.22,"cabinLength":2.20,"cabinWidth":0.68,"hoodHeight":0.59,"tailHeight":0.78,"drag":0.585,"dfFront":0.030,"dfRear":0.051,"trackWidth":1.66,"awd":0},
-        {"id":"veloce","name":"벨로체 GT","detail":"프런트 미드십 · 후륜 구동","benefit":"앞축 접지와 고속 안정성","tradeoff":"출발과 저속 탈출에서 후륜 하중 부족","price":218000,"level":0,"mass":922,"front":0.516,"engineFront":0.71,"cg":0.494,"wheelbase":2.78,"width":1.93,"height":1.25,"length":4.62,"cabin":-0.42,"cabinLength":2.28,"cabinWidth":0.71,"hoodHeight":0.69,"tailHeight":0.78,"drag":0.625,"dfFront":0.044,"dfRear":0.037,"trackWidth":1.61,"awd":0},
-        {"id":"corsa","name":"코르사 AWD","detail":"미드십 · 사륜 구동","benefit":"고출력 저속 탈출과 구동 접지","tradeoff":"구동계 중량과 기계 손실","price":296000,"level":0,"mass":958,"front":0.467,"engineFront":0.35,"cg":0.481,"wheelbase":2.74,"width":2.07,"height":1.14,"length":4.61,"cabin":0.31,"cabinLength":2.32,"cabinWidth":0.70,"hoodHeight":0.60,"tailHeight":0.77,"drag":0.619,"dfFront":0.046,"dfRear":0.066,"trackWidth":1.72,"awd":0.42},
-        {"id":"leggera","name":"레제라 스파이더","detail":"미드십 · 경량 후륜 구동","benefit":"짧은 휠베이스와 낮은 중량","tradeoff":"고속 직진과 차체 공력","price":263000,"level":0,"mass":843,"front":0.448,"engineFront":0.32,"cg":0.460,"wheelbase":2.52,"width":1.91,"height":1.09,"length":4.25,"cabin":0.16,"cabinLength":2.05,"cabinWidth":0.65,"hoodHeight":0.57,"tailHeight":0.72,"drag":0.652,"dfFront":0.025,"dfRear":0.042,"trackWidth":1.59,"awd":0},
+        {"id":"strada","name":"스트라다 MR","detail":"쐐기형 미드십 · 후륜 구동","benefit":"코너 탈출의 후륜 하중","tradeoff":"느린 코너에서 앞축 하중 부족","price":247000,"level":0,"mass":892,"front":0.445,"engineFront":0.32,"cg":0.467,"wheelbase":2.66,"width":1.99,"height":1.12,"length":4.52,"cabin":0.22,"cabinLength":2.2,"cabinWidth":0.68,"hoodHeight":0.59,"tailHeight":0.78,"drag":0.585,"dfFront":0.03,"dfRear":0.051,"trackWidth":1.66,"awd":0,
+          "form":{"ground":0.166,"frontSweep":0.198,"rearSweep":0.109,"sweepPower":3.9,"edgeRound":0.044,"shoulder":[0.169,0.092],"fenderSpread":[0.195,0.22],"bodyHeights":[-0.066,-0.028,0.005,-0.024,-0.027],"widths":[0.82,0.96,1,0.89,0.86,0.94,1,0.97,0.72],"pinch":1.15,"roofLine":[[0,0],[0.14,0.47],[0.3,0.94],[0.44,1],[0.6,0.94],[0.76,0.61],[0.9,0.21],[1,0]],"canopy":[0.83,0.98,1,0.92,0.75],"roofFall":0.057,"shoulderTaper":0.79,"waistCrease":0.028}},
+        {"id":"veloce","name":"벨로체 GT","detail":"롱 보닛 GT · 프런트 미드십 RWD","benefit":"앞축 접지와 고속 안정성","tradeoff":"출발과 저속 탈출에서 후륜 하중 부족","price":218000,"level":0,"mass":922,"front":0.516,"engineFront":0.71,"cg":0.494,"wheelbase":2.78,"width":1.93,"height":1.25,"length":4.62,"cabin":-0.42,"cabinLength":2.28,"cabinWidth":0.71,"hoodHeight":0.69,"tailHeight":0.78,"drag":0.625,"dfFront":0.044,"dfRear":0.037,"trackWidth":1.61,"awd":0,
+          "form":{"ground":0.176,"frontSweep":0.165,"rearSweep":0.167,"sweepPower":2.5,"edgeRound":0.082,"shoulder":[0.134,0.106],"fenderSpread":[0.266,0.265],"bodyHeights":[-0.081,-0.014,0.016,-0.033,0.007],"widths":[0.83,0.97,0.97,0.94,0.93,0.92,0.95,0.89,0.78],"pinch":0.65,"roofLine":[[0,0],[0.14,0.64],[0.3,0.98],[0.44,1],[0.6,0.91],[0.76,0.72],[0.9,0.4],[1,0]],"canopy":[0.82,0.96,1,0.97,0.84],"roofFall":0.095,"shoulderTaper":0.75}},
+        {"id":"corsa","name":"코르사 AWD","detail":"와이드 숄더 · 미드십 AWD","benefit":"고출력 저속 탈출과 구동 접지","tradeoff":"구동계 중량과 기계 손실","price":296000,"level":0,"mass":958,"front":0.467,"engineFront":0.35,"cg":0.481,"wheelbase":2.74,"width":2.07,"height":1.14,"length":4.61,"cabin":0.31,"cabinLength":2.32,"cabinWidth":0.7,"hoodHeight":0.6,"tailHeight":0.77,"drag":0.619,"dfFront":0.046,"dfRear":0.066,"trackWidth":1.72,"awd":0.42,
+          "form":{"ground":0.158,"frontSweep":0.084,"rearSweep":0.076,"sweepPower":4.7,"edgeRound":0.036,"shoulder":[0.203,0.179],"fenderSpread":[0.224,0.19],"bodyHeights":[0.014,0.032,0.047,-0.025,-0.019],"widths":[0.93,1.0,1.02,0.96,0.84,0.89,1.01,0.99,0.93],"pinch":1.53,"roofLine":[[0,0],[0.14,0.5],[0.3,0.95],[0.44,1],[0.6,0.92],[0.76,0.62],[0.9,0.22],[1,0]],"canopy":[0.93,1.03,1,0.93,0.78],"roofFall":0.055,"shoulderTaper":0.85,"waistCrease":0.043}},
+        {"id":"leggera","name":"레제라 스파이더","detail":"오픈 로드스터 · 미드십 RWD","benefit":"짧은 휠베이스와 낮은 중량","tradeoff":"고속 직진과 차체 공력","price":263000,"level":0,"mass":843,"front":0.448,"engineFront":0.32,"cg":0.46,"wheelbase":2.52,"width":1.91,"height":1.09,"length":4.25,"cabin":0.16,"cabinLength":2.05,"cabinWidth":0.65,"hoodHeight":0.57,"tailHeight":0.72,"drag":0.652,"dfFront":0.025,"dfRear":0.042,"trackWidth":1.59,"awd":0,
+          "form":{"ground":0.16,"frontSweep":0.21,"rearSweep":0.18,"sweepPower":2.3,"edgeRound":0.067,"shoulder":[0.182,0.103],"fenderSpread":[0.19,0.2],"bodyHeights":[-0.063,-0.018,-0.031,-0.016,-0.019],"widths":[0.7,0.87,0.99,0.92,0.84,0.93,1,0.9,0.72],"pinch":1.07,"roofLine":[[0,0],[0.14,0.48],[0.3,0.89],[0.44,1],[0.6,0.83],[0.76,0.55],[0.9,0.2],[1,0]],"canopy":[0.83,0.97,0.98,0.85,0.69],"roofFall":0.074,"shoulderTaper":0.79,"openTop":true}},
         {"id":"orion","name":"오리온 랠리 GT","detail":"각진 숄더 · 프런트 미드십 AWD","benefit":"짧은 휠베이스와 사륜 접지로 헤어핀 탈출","tradeoff":"높은 차고와 넓은 전면의 항력","price":268000,"level":0,"mass":932,"front":0.517,"engineFront":0.63,"cg":0.515,"wheelbase":2.55,"width":1.96,"height":1.29,"length":4.3,
           "cabin":-0.2,"cabinLength":2.27,"cabinWidth":0.73,"hoodHeight":0.7,"tailHeight":0.84,"drag":0.708,"dfFront":0.048,"dfRear":0.064,"trackWidth":1.63,"awd":0.36,
           "form":{"ground":0.2,"rearSweep":0.082,"frontSweep":0.085,"sweepPower":4.6,"edgeRound":0.034,"shoulder":[0.19,0.133],"fenderSpread":[0.24,0.24],
@@ -345,7 +397,21 @@ window.GAME_DB = {
             "bodyHeights":[0.024,0.031,0.011,-0.025,-0.017],
             "widths":[0.84,0.97,1.01,0.94,0.83,0.87,0.97,0.91,0.81],"pinch":1.4,
             "roofLine":[[0,0],[0.18,0.47],[0.34,0.96],[0.48,1],[0.62,0.87],[0.77,0.68],[0.9,0.37],[1,0]],
-            "canopy":[0.8,0.97,1,0.89,0.74],"roofFall":0.091,"shoulderTaper":0.82}}
+            "canopy":[0.8,0.97,1,0.89,0.74],"roofFall":0.091,"shoulderTaper":0.82}},
+        {"id":"caldera","name":"칼데라 클럽 MR","detail":"스텝드 노즈 · 경량 미드십 RWD","benefit":"짧은 오버행과 낮은 회전 관성","tradeoff":"고속 노면에서 짧은 휠베이스 부담","level":0,"price":224000,"mass":831,"front":0.451,"engineFront":0.31,"cg":0.468,"wheelbase":2.48,"width":1.88,"height":1.17,"length":4.09,"cabin":0.22,"cabinLength":2.1,"cabinWidth":0.68,"hoodHeight":0.628,"tailHeight":0.752,"drag":0.659,"dfFront":0.03,"dfRear":0.046,"trackWidth":1.56,"awd":0,
+          "form":{"ground":0.18,"frontSweep":0.074,"rearSweep":0.103,"sweepPower":4.1,"edgeRound":0.045,"shoulder":[0.162,0.124],"fenderSpread":[0.185,0.21],"bodyHeights":[-0.017,-0.004,0.032,-0.01,0.012],"widths":[0.88,0.98,1.01,0.92,0.9,0.97,0.99,0.97,0.88],"pinch":0.84,"roofLine":[[0,0],[0.14,0.49],[0.3,0.96],[0.44,1],[0.6,0.95],[0.76,0.64],[0.9,0.31],[1,0]],"canopy":[0.92,0.99,1,0.91,0.82],"roofFall":0.069,"shoulderTaper":0.86}},
+        {"id":"lumen","name":"루멘 글라스백","detail":"물방울 캐노피 · 미드십 RWD","benefit":"매끄러운 지붕과 가벼운 차체","tradeoff":"넓은 전면 타이어에서 항력 증가","level":0,"price":284000,"mass":873,"front":0.433,"engineFront":0.3,"cg":0.449,"wheelbase":2.72,"width":1.98,"height":1.15,"length":4.46,"cabin":0.4,"cabinLength":2.58,"cabinWidth":0.638,"hoodHeight":0.543,"tailHeight":0.766,"drag":0.55,"dfFront":0.027,"dfRear":0.059,"trackWidth":1.67,"awd":0,
+          "form":{"ground":0.152,"frontSweep":0.248,"rearSweep":0.194,"sweepPower":2.1,"edgeRound":0.092,"shoulder":[0.17,0.148],"fenderSpread":[0.24,0.28],"bodyHeights":[-0.055,-0.021,-0.042,-0.04,-0.043],"widths":[0.69,0.87,1.01,0.92,0.8,0.88,1,0.86,0.63],"pinch":1.22,"roofLine":[[0,0],[0.14,0.64],[0.3,0.98],[0.44,1],[0.6,0.93],[0.76,0.75],[0.9,0.37],[1,0]],"canopy":[0.68,0.91,1,0.95,0.62],"roofFall":0.111,"shoulderTaper":0.69}},
+        {"id":"aurelia","name":"아우렐리아 코르사 GT","detail":"클래식 롱 후드 · 프런트 미드십 RWD","benefit":"앞축 접지와 직진 추종성이 높음","tradeoff":"무거운 앞축으로 저속 재가속 부담","level":0,"price":248000,"mass":937,"front":0.532,"engineFront":0.72,"cg":0.477,"wheelbase":2.86,"width":1.96,"height":1.2,"length":4.78,"cabin":-0.58,"cabinLength":2.38,"cabinWidth":0.7,"hoodHeight":0.65,"tailHeight":0.785,"drag":0.601,"dfFront":0.065,"dfRear":0.049,"trackWidth":1.62,"awd":0,
+          "form":{"ground":0.166,"frontSweep":0.22,"rearSweep":0.096,"sweepPower":2.85,"edgeRound":0.064,"shoulder":[0.161,0.113],"fenderSpread":[0.3,0.2],"bodyHeights":[-0.064,0.015,0.014,-0.042,0.011],"widths":[0.77,0.93,1.01,0.96,0.87,0.88,0.98,0.94,0.82],"pinch":0.83,"roofLine":[[0,0],[0.14,0.56],[0.3,0.93],[0.44,1],[0.6,0.99],[0.76,0.79],[0.9,0.51],[1,0]],"canopy":[0.75,0.94,1,0.98,0.82],"roofFall":0.108,"shoulderTaper":0.8,"waistCrease":0.022}},
+        {"id":"mistral","name":"미스트랄 스파이드 GT","detail":"낮은 윈드스크린 · 미드십 RWD","benefit":"경량화와 빠른 방향 전환","tradeoff":"오픈 콕핏 흐름으로 고속 항력 증가","level":0,"price":260000,"mass":817,"front":0.434,"engineFront":0.33,"cg":0.427,"wheelbase":2.59,"width":1.94,"height":1.07,"length":4.4,"cabin":0.17,"cabinLength":2.34,"cabinWidth":0.604,"hoodHeight":0.565,"tailHeight":0.725,"drag":0.656,"dfFront":0.031,"dfRear":0.044,"trackWidth":1.62,"awd":0,
+          "form":{"ground":0.158,"frontSweep":0.16,"rearSweep":0.104,"sweepPower":3.2,"edgeRound":0.044,"shoulder":[0.205,0.138],"fenderSpread":[0.19,0.18],"bodyHeights":[0.013,0.026,-0.025,-0.031,-0.016],"widths":[0.91,0.97,1.02,0.93,0.82,0.92,0.99,0.93,0.86],"pinch":1.35,"roofLine":[[0,0],[0.14,0.53],[0.3,0.92],[0.44,1],[0.6,0.86],[0.76,0.51],[0.9,0.27],[1,0]],"canopy":[0.87,1,1,0.88,0.74],"roofFall":0.065,"shoulderTaper":0.81,"openTop":true,"waistCrease":0.017}},
+        {"id":"rook","name":"루크 슈팅 브레이크","detail":"캄백 루프 · 프런트 미드십 AWD","benefit":"앞뒤 구동력으로 코너 탈출이 안정적","tradeoff":"큰 캐빈의 공기 저항과 중량","level":0,"price":239000,"mass":1003,"front":0.522,"engineFront":0.68,"cg":0.523,"wheelbase":2.77,"width":1.98,"height":1.35,"length":4.56,"cabin":-0.49,"cabinLength":2.62,"cabinWidth":0.756,"hoodHeight":0.67,"tailHeight":0.87,"drag":0.711,"dfFront":0.058,"dfRear":0.08,"trackWidth":1.66,"awd":0.39,
+          "form":{"ground":0.185,"frontSweep":0.11,"rearSweep":0.053,"sweepPower":5.1,"edgeRound":0.044,"shoulder":[0.182,0.139],"fenderSpread":[0.255,0.23],"bodyHeights":[0.018,0.044,0.035,-0.038,-0.006],"widths":[0.94,0.99,1.01,0.95,0.89,0.94,1.01,0.96,0.84],"pinch":0.75,"roofLine":[[0,0],[0.14,0.55],[0.3,0.95],[0.44,1],[0.6,0.99],[0.76,0.96],[0.9,0.81],[1,0]],"canopy":[0.93,0.99,1,1,0.94],"roofFall":0.053,"shoulderTaper":0.93}},
+        {"id":"zenith","name":"제니스 와이드 AWD","detail":"컷어웨이 숄더 · 미드십 AWD","benefit":"넓은 토크 전달과 강한 앞축 공력","tradeoff":"구동계 중량과 노즈 항력","level":1,"price":324000,"mass":941,"front":0.462,"engineFront":0.32,"cg":0.45,"wheelbase":2.79,"width":2.11,"height":1.105,"length":4.64,"cabin":0.21,"cabinLength":2.34,"cabinWidth":0.65,"hoodHeight":0.561,"tailHeight":0.791,"drag":0.645,"dfFront":0.089,"dfRear":0.099,"trackWidth":1.75,"awd":0.43,"research":"grip",
+          "form":{"ground":0.147,"frontSweep":0.105,"rearSweep":0.075,"sweepPower":4.3,"edgeRound":0.027,"shoulder":[0.216,0.172],"fenderSpread":[0.18,0.23],"bodyHeights":[-0.041,0.014,0.029,-0.037,-0.038],"widths":[0.83,0.98,1.035,0.93,0.76,0.88,1.03,1,0.91],"pinch":1.58,"roofLine":[[0,0],[0.14,0.59],[0.3,0.98],[0.44,1],[0.6,0.92],[0.76,0.65],[0.9,0.26],[1,0]],"canopy":[0.9,0.97,1,0.87,0.71],"roofFall":0.048,"shoulderTaper":0.82,"waistCrease":0.052}},
+        {"id":"serein","name":"세랭 롱보디 MR","detail":"롱 테이퍼 · 미드십 RWD","benefit":"길게 좁아지는 뒤끝과 낮은 공기저항","tradeoff":"좁은 저속 코너에서 긴 차체 부담","level":2,"price":329000,"mass":896,"front":0.425,"engineFront":0.28,"cg":0.444,"wheelbase":2.97,"width":2.0,"height":1.08,"length":5.04,"cabin":0.42,"cabinLength":2.43,"cabinWidth":0.626,"hoodHeight":0.56,"tailHeight":0.72,"drag":0.505,"dfFront":0.041,"dfRear":0.067,"trackWidth":1.65,"awd":0,"research":"speed",
+          "form":{"ground":0.145,"frontSweep":0.191,"rearSweep":0.301,"sweepPower":2.23,"edgeRound":0.099,"shoulder":[0.184,0.146],"fenderSpread":[0.222,0.27],"bodyHeights":[-0.087,-0.065,-0.044,-0.032,-0.053],"widths":[0.56,0.75,1.02,0.94,0.85,0.9,1.02,0.94,0.74],"pinch":1.22,"roofLine":[[0,0],[0.14,0.65],[0.3,0.96],[0.44,1],[0.6,0.99],[0.76,0.77],[0.9,0.36],[1,0]],"canopy":[0.75,1,1,0.93,0.65],"roofFall":0.12,"shoulderTaper":0.68}}
       ]
     },
     "hood": {
@@ -369,7 +435,21 @@ window.GAME_DB = {
         {"id":"flo","name":"듀얼 에어 커튼","detail":"깊은 이중 공기 통로","price":22100,"level":2,"research":"balance","profile":3,"mass":12,"drag":0.010,"dfFront":0.069,"cooling":0.075},
         {"id":"horseshoe","name":"호스슈 노즈","detail":"넓은 타원형 중앙 입구 · 짧은 립","price":6300,"level":0,"profile":4,"mass":10,"drag":-0.011,"dfFront":0.019,"cooling":0.027},
         {"id":"splitbridge","name":"플로팅 브리지 범퍼","detail":"중앙 브리지 · 측면 흡입구","price":17600,"level":1,"research":"balance","profile":5,"mass":13,"drag":0.026,"dfFront":0.073,"cooling":0.048},
-        {"id":"trident","name":"트라이던트 범퍼","detail":"세 개의 분리형 통로 · 깊은 하단","price":23400,"level":2,"research":"grip","profile":6,"mass":15,"drag":0.049,"dfFront":0.107,"cooling":0.063}
+        {"id":"trident","name":"트라이던트 범퍼","detail":"세 개의 분리형 통로 · 깊은 하단","price":23400,"level":2,"research":"grip","profile":6,"mass":15,"drag":0.049,"dfFront":0.107,"cooling":0.063},
+        {"id":"shield","name":"실드 프런트","detail":"방패형 흡기 · 삼각 코너 덕트","price":8300,"level":0,"profile":7,"mass":11,"drag":0.008,"dfFront":0.038,"cooling":0.037,
+          "fascia":{"lip":0.095,"sweep":0.059,"flare":0.22,"mouths":[[[-0.56,0.28],[-0.5,0.68],[0,0.55],[0.5,0.68],[0.56,0.28],[0,0.12]]],"corners":[[0.6,0.25],[0.66,0.55],[0.968,0.63],[0.925,0.31]],"blades":[]}},
+        {"id":"twinport","name":"트윈 포트 범퍼","detail":"기둥으로 나뉜 두 개의 타원 흡기구","price":9900,"level":0,"profile":8,"mass":11,"drag":-0.008,"dfFront":0.025,"cooling":0.049,
+          "fascia":{"lip":0.074,"sweep":0.083,"flare":0.18,"mouths":[[[-0.6,0.27],[-0.57,0.48],[-0.43,0.6],[-0.13,0.58],[-0.067,0.44],[-0.077,0.24],[-0.27,0.18],[-0.52,0.19]],[[0.6,0.27],[0.57,0.48],[0.43,0.6],[0.13,0.58],[0.067,0.44],[0.077,0.24],[0.27,0.18],[0.52,0.19]]],"corners":[[0.75,0.24],[0.83,0.46],[0.974,0.57],[0.95,0.24]],"blades":[]}},
+        {"id":"scalpel","name":"스칼펠 슬릿 범퍼","detail":"전폭 초박형 입구 · 수평 블레이드","price":10800,"level":0,"profile":9,"mass":10,"drag":-0.02,"dfFront":0.034,"cooling":0.025,
+          "fascia":{"lip":0.098,"sweep":0.095,"flare":0.22,"mouths":[[[-0.88,0.292],[-0.79,0.47],[-0.41,0.52],[0.41,0.52],[0.79,0.47],[0.88,0.292],[0.66,0.233],[-0.66,0.233]]],"corners":[],"blades":[[[-0.83,0.356],[0,0.37],[0.83,0.356]]]}},
+        {"id":"squared","name":"박스 채널 범퍼","detail":"각진 중앙 프레임 · 깊은 코너 채널","price":11300,"level":0,"profile":10,"mass":13,"drag":0.022,"dfFront":0.058,"cooling":0.053,
+          "fascia":{"lip":0.094,"sweep":-0.023,"flare":0.31,"mouths":[[[-0.55,0.18],[-0.55,0.57],[-0.42,0.67],[0.42,0.67],[0.55,0.57],[0.55,0.18]]],"corners":[[0.65,0.2],[0.65,0.57],[0.91,0.7],[0.974,0.55],[0.96,0.21]],"blades":[[[-0.51,0.36],[0,0.39],[0.51,0.36]]]}},
+        {"id":"fang","name":"팽 카나드 범퍼","detail":"쐐기형 양쪽 카나드 · 양분된 스플리터","price":19300,"level":1,"profile":11,"mass":14,"drag":0.043,"dfFront":0.098,"cooling":0.066,"research":"grip",
+          "fascia":{"lip":0.147,"sweep":0.02,"flare":0.28,"mouths":[[[-0.43,0.22],[-0.36,0.54],[0,0.65],[0.36,0.54],[0.43,0.22],[-0.43,0.22]]],"corners":[[0.47,0.28],[0.52,0.55],[0.947,0.84],[0.97,0.66],[0.88,0.21]],"blades":[[[-0.965,0.43],[-0.68,0.38],[-0.5,0.29]],[[0.965,0.43],[0.68,0.38],[0.5,0.29]]]}},
+        {"id":"sealed","name":"실드 에어커튼","detail":"매끈한 코와 하단 소형 슬롯","price":12800,"level":0,"profile":12,"mass":10,"drag":-0.026,"dfFront":0.016,"cooling":0.016,
+          "fascia":{"lip":0.026,"sweep":0.106,"flare":0.16,"mouths":[[[-0.46,0.15],[-0.43,0.3],[0.43,0.3],[0.46,0.15]]],"corners":[[0.86,0.26],[0.895,0.54],[0.957,0.61],[0.958,0.39]],"blades":[]}},
+        {"id":"doublewing","name":"듀얼 스로트 범퍼","detail":"넓은 흡기 · 이중 에어포일","price":24800,"level":2,"profile":13,"mass":15,"drag":0.032,"dfFront":0.116,"cooling":0.075,"research":"balance",
+          "fascia":{"lip":0.155,"sweep":0.037,"flare":0.29,"mouths":[[[-0.8,0.29],[-0.74,0.61],[-0.5,0.73],[0.5,0.73],[0.74,0.61],[0.8,0.29],[0.67,0.17],[-0.67,0.17]]],"corners":[[0.78,0.34],[0.874,0.62],[0.97,0.71],[0.98,0.54],[0.905,0.31]],"blades":[[[-0.7,0.35],[0,0.41],[0.7,0.35]],[[-0.67,0.49],[0,0.52],[0.67,0.49]]]}}
       ]
     },
     "rearBumper": {
@@ -381,7 +461,21 @@ window.GAME_DB = {
         {"id":"tunnel","name":"듀얼 벤추리","detail":"분리형 언더플로어","price":22900,"level":2,"research":"grip","profile":3,"mass":13,"drag":0.016,"dfRear":0.115},
         {"id":"tripipe","name":"트리플 센터 범퍼","detail":"센터 원형 배기 세 개","price":9300,"level":0,"profile":4,"mass":12,"drag":0.005,"dfRear":0.038},
         {"id":"clamshell","name":"오픈 클램셸 범퍼","detail":"사각 배기구 · 노출형 디퓨저","price":18200,"level":1,"research":"speed","profile":5,"mass":11,"drag":-0.008,"dfRear":0.054},
-        {"id":"keel","name":"스플릿 킬 범퍼","detail":"좌우 독립 램프 · 중앙 킬 핀","price":24500,"level":2,"research":"grip","profile":6,"mass":15,"drag":0.031,"dfRear":0.136}
+        {"id":"keel","name":"스플릿 킬 범퍼","detail":"좌우 독립 램프 · 중앙 킬 핀","price":24500,"level":2,"research":"grip","profile":6,"mass":15,"drag":0.031,"dfRear":0.136},
+        {"id":"squared","name":"박스 밸런스 리어","detail":"평평한 후면 · 양 끝 사각 배기","price":8300,"level":0,"profile":7,"mass":12,"drag":0.007,"dfRear":0.046,
+          "fascia":{"fins":2,"sweep":0.01,"flare":0.21,"diffusers":[[[-0.94,0.14],[-0.88,0.49],[0.88,0.49],[0.94,0.14],[0.75,0.045],[-0.75,0.045]]],"outlets":[[-0.76,0.33,0.143,0.057,"box"],[0.76,0.33,0.143,0.057,"box"]]}},
+        {"id":"centerwide","name":"와이드 센터 리어","detail":"넓은 중앙 배기구 · 떠 있는 하단 플레이트","price":11600,"level":0,"profile":8,"mass":12,"drag":0.004,"dfRear":0.061,
+          "fascia":{"fins":3,"sweep":0.039,"flare":0.15,"diffusers":[[[-0.88,0.07],[-0.7,0.32],[-0.42,0.3],[-0.3,0.55],[0.3,0.55],[0.42,0.3],[0.7,0.32],[0.88,0.07]]],"outlets":[[0,0.413,0.255,0.085,"box"]]}},
+        {"id":"rally","name":"랠리 크로스 리어","detail":"수직 디퓨저 · 양쪽 이중 배기","price":13200,"level":0,"profile":9,"mass":14,"drag":0.028,"dfRear":0.079,
+          "fascia":{"fins":5,"sweep":-0.009,"flare":0.26,"diffusers":[[[-0.97,0.13],[-0.8,0.59],[-0.46,0.5],[-0.34,0.27],[0.34,0.27],[0.46,0.5],[0.8,0.59],[0.97,0.13]]],"outlets":[[-0.8,0.39,0.094,0.086,"round"],[-0.66,0.35,0.094,0.086,"round"],[0.66,0.35,0.094,0.086,"round"],[0.8,0.39,0.094,0.086,"round"]]}},
+        {"id":"smoothline","name":"클린 테이퍼 리어","detail":"숨겨진 머플러 · 날카로운 하단 절개","price":9400,"level":0,"profile":10,"mass":10,"drag":-0.023,"dfRear":0.021,
+          "fascia":{"fins":1,"sweep":0.029,"flare":0.13,"diffusers":[[[-0.87,0.16],[-0.63,0.25],[-0.32,0.18],[0.32,0.18],[0.63,0.25],[0.87,0.16],[0.76,0.071],[-0.76,0.071]]],"outlets":[]}},
+        {"id":"venturi","name":"오픈 벤추리 리어","detail":"좌우 분리형 배출 통로 · 중앙 스트레이크","price":19200,"level":1,"profile":11,"mass":13,"drag":0.014,"dfRear":0.114,"research":"grip",
+          "fascia":{"fins":4,"sweep":0.015,"flare":0.24,"diffusers":[[[-0.98,0.11],[-0.83,0.55],[-0.49,0.54],[-0.22,0.23],[-0.28,0.042],[-0.76,0.07]],[[0.98,0.11],[0.83,0.55],[0.49,0.54],[0.22,0.23],[0.28,0.042],[0.76,0.07]]],"outlets":[[-0.59,0.368,0.138,0.085,"box"],[0.59,0.368,0.138,0.085,"box"]]}},
+        {"id":"highexit","name":"하이마운트 리어","detail":"높게 배치한 두 배기구 · 분리형 디퓨저","price":15500,"level":0,"profile":12,"mass":12,"drag":-0.003,"dfRear":0.071,
+          "fascia":{"fins":4,"sweep":-0.014,"flare":0.2,"diffusers":[[[-0.92,0.09],[-0.74,0.38],[-0.49,0.39],[-0.27,0.28],[0.27,0.28],[0.49,0.39],[0.74,0.38],[0.92,0.09],[0.64,0.025],[-0.64,0.025]]],"outlets":[[-0.156,0.508,0.111,0.111,"round"],[0.156,0.508,0.111,0.111,"round"]]}},
+        {"id":"openfin","name":"오픈 핀 리어","detail":"전폭 다층 디퓨저 · 낮은 사각 배기","price":26700,"level":2,"profile":13,"mass":16,"drag":0.044,"dfRear":0.158,"research":"balance",
+          "fascia":{"fins":8,"sweep":0.027,"flare":0.31,"diffusers":[[[-0.97,0.07],[-0.95,0.42],[-0.63,0.55],[-0.25,0.48],[0.25,0.48],[0.63,0.55],[0.95,0.42],[0.97,0.07],[0.63,0.042],[0.43,0.084],[0.25,0.037],[-0.25,0.037],[-0.43,0.084],[-0.63,0.042]]],"outlets":[[-0.77,0.267,0.141,0.065,"box"],[0.77,0.267,0.141,0.065,"box"]]}}
       ]
     },
     "frontFender": {
@@ -501,7 +595,21 @@ window.GAME_DB = {
         {"id":"quad","name":"쿼드 픽셀 LED","detail":"4셀 픽셀 · 스텝형","price":16500,"level":1,"research":"balance","profile":3,"mass":7},
         {"id":"dualpods","name":"듀얼 터빈 프로젝터","detail":"분리형 원형 포드 · 두 개의 링","price":9700,"level":0,"profile":4,"mass":8},
         {"id":"vertical","name":"버티컬 스택 LED","detail":"전면을 관통하는 세로 3단 광원","price":13900,"level":0,"profile":5,"mass":7},
-        {"id":"halo","name":"부메랑 헤일로","detail":"펜더를 감싸는 단일 곡선 DRL","price":17900,"level":1,"research":"balance","profile":6,"mass":6}
+        {"id":"halo","name":"부메랑 헤일로","detail":"펜더를 감싸는 단일 곡선 DRL","price":17900,"level":1,"research":"balance","profile":6,"mass":6},
+        {"id":"horizon","name":"호라이즌 라이트 바","detail":"전폭 라인 · 테이퍼 렌즈","price":10500,"level":0,"profile":7,"mass":7,
+          "optics":[{"surface":"face","housing":[[0,0.742],[0.37,0.75],[0.84,0.83],[0.97,0.93],[0.97,0.84],[0.86,0.745],[0.31,0.675],[0,0.672]],"traces":[[[0,0.707],[0.36,0.721],[0.81,0.767],[0.953,0.875]]],"rings":[],"tiles":[]}]},
+        {"id":"tripleoptic","name":"트리플 케이지 LED","detail":"분리된 세 개의 원형 렌즈","price":11300,"level":0,"profile":8,"mass":8,
+          "optics":[{"surface":"hood","housing":[[0.649,0.9],[0.6436,0.9147],[0.6282,0.9276],[0.6045,0.9372],[0.5755,0.9423],[0.5445,0.9423],[0.5155,0.9372],[0.4918,0.9276],[0.4764,0.9147],[0.471,0.9],[0.4764,0.8853],[0.4918,0.8724],[0.5155,0.8628],[0.5445,0.8577],[0.5755,0.8577],[0.6045,0.8628],[0.6282,0.8724],[0.6436,0.8853]],"traces":[],"rings":[[0.56,0.9,0.074,0.029]],"tiles":[]},{"surface":"hood","housing":[[0.832,0.856],[0.8268,0.8707],[0.8119,0.8836],[0.789,0.8932],[0.7609,0.8983],[0.7311,0.8983],[0.703,0.8932],[0.6801,0.8836],[0.6652,0.8707],[0.66,0.856],[0.6652,0.8413],[0.6801,0.8284],[0.703,0.8188],[0.7311,0.8137],[0.7609,0.8137],[0.789,0.8188],[0.8119,0.8284],[0.8268,0.8413]],"traces":[],"rings":[[0.746,0.856,0.071,0.029]],"tiles":[]},{"surface":"hood","housing":[[0.966,0.79],[0.9614,0.8047],[0.9482,0.8176],[0.928,0.8272],[0.9032,0.8323],[0.8768,0.8323],[0.852,0.8272],[0.8318,0.8176],[0.8186,0.8047],[0.814,0.79],[0.8186,0.7753],[0.8318,0.7624],[0.852,0.7528],[0.8768,0.7477],[0.9032,0.7477],[0.928,0.7528],[0.9482,0.7624],[0.9614,0.7753]],"traces":[],"rings":[[0.89,0.79,0.061,0.029]],"tiles":[]}]},
+        {"id":"arrow","name":"애로헤드 매트릭스","detail":"앞쪽을 향해 꺾이는 화살촉","price":12900,"level":0,"profile":9,"mass":6,
+          "optics":[{"surface":"hood","housing":[[0.51,0.935],[0.69,0.974],[0.956,0.84],[0.91,0.73],[0.84,0.79],[0.81,0.845]],"traces":[[[0.561,0.935],[0.692,0.943],[0.887,0.83],[0.909,0.764]],[[0.671,0.902],[0.79,0.858],[0.879,0.823]]],"rings":[],"tiles":[]}]},
+        {"id":"pixels","name":"픽셀 셔터","detail":"전면 2단 사각 픽셀","price":15100,"level":0,"profile":10,"mass":7,
+          "optics":[{"surface":"face","housing":[[0.61,0.59],[0.59,0.82],[0.96,0.92],[0.973,0.6],[0.85,0.55]],"traces":[],"rings":[],"tiles":[[0.66,0.6615000000000001,0.047,0.085],[0.66,0.7765000000000001,0.047,0.085],[0.744,0.67578,0.047,0.085],[0.744,0.79078,0.047,0.085],[0.828,0.69006,0.047,0.085],[0.828,0.80506,0.047,0.085],[0.912,0.7043400000000001,0.047,0.085],[0.912,0.8193400000000001,0.047,0.085]]}]},
+        {"id":"bladehook","name":"블레이드 훅 DRL","detail":"펜더 뒤로 감기는 긴 S 블레이드","price":16800,"level":0,"profile":11,"mass":6,
+          "optics":[{"surface":"hood","housing":[[0.46,0.947],[0.72,0.957],[0.906,0.887],[0.98,0.722],[0.943,0.64],[0.888,0.696],[0.879,0.799],[0.72,0.886],[0.54,0.878]],"traces":[[[0.48,0.917],[0.7,0.928],[0.875,0.858],[0.937,0.762],[0.923,0.677]]],"rings":[],"tiles":[]}]},
+        {"id":"dualloop","name":"듀얼 타원 투영등","detail":"전면 높이 방향의 두 개의 타원","price":18200,"level":1,"profile":12,"mass":8,"research":"balance",
+          "optics":[{"surface":"face","housing":[[0.688,0.91],[0.935,0.982],[0.971,0.74],[0.917,0.44],[0.713,0.466]],"traces":[],"rings":[[0.82,0.811,0.084,0.098],[0.824,0.597,0.075,0.072]],"tiles":[]}]},
+        {"id":"fragment","name":"프랙처 매트릭스","detail":"두 개의 독립형 꺾인 서명","price":21700,"level":2,"profile":13,"mass":6,"research":"speed",
+          "optics":[{"surface":"hood","housing":[[0.56,0.958],[0.746,0.938],[0.819,0.91],[0.924,0.9],[0.969,0.787],[0.881,0.748],[0.748,0.831],[0.625,0.85]],"traces":[[[0.587,0.929],[0.737,0.906],[0.816,0.866]],[[0.81,0.851],[0.899,0.867],[0.929,0.801],[0.883,0.777]]],"rings":[],"tiles":[[0.757,0.857,0.043,0.032]]}]}
       ]
     },
     "taillights": {
@@ -513,7 +621,21 @@ window.GAME_DB = {
         {"id":"grid","name":"리어 픽셀 그리드","detail":"분할 픽셀 라이트","price":11100,"level":1,"research":"balance","profile":3,"mass":5},
         {"id":"stacks","name":"타워 테일 LED","detail":"좌우 모서리의 세로 타워","price":8200,"level":0,"profile":4,"mass":6},
         {"id":"eclipse","name":"이클립스 링","detail":"좌우 대형 입체 링 · 빈 중앙부","price":11900,"level":0,"profile":5,"mass":6},
-        {"id":"rail","name":"듀얼 플로팅 레일","detail":"가로로 떠 있는 두 줄의 라이트 바","price":15200,"level":1,"research":"balance","profile":6,"mass":5}
+        {"id":"rail","name":"듀얼 플로팅 레일","detail":"가로로 떠 있는 두 줄의 라이트 바","price":15200,"level":1,"research":"balance","profile":6,"mass":5},
+        {"id":"dash","name":"대시 테일","detail":"두 개의 날카로운 대각선 바","price":8400,"level":0,"profile":7,"mass":5,
+          "optics":[{"surface":"face","housing":[[0.24,0.62],[0.39,0.88],[0.97,0.869],[0.956,0.55],[0.49,0.53]],"traces":[[[0.3,0.648],[0.47,0.817],[0.936,0.817]],[[0.51,0.58],[0.67,0.702],[0.94,0.702]]],"rings":[],"tiles":[]}]},
+        {"id":"check","name":"체커 LED","detail":"엇갈린 격자 · 2단 픽셀","price":10000,"level":0,"profile":8,"mass":6,
+          "optics":[{"surface":"face","housing":[[0.36,0.55],[0.35,0.88],[0.955,0.86],[0.973,0.65],[0.94,0.57]],"traces":[],"rings":[],"tiles":[[0.43,0.67,0.064,0.096],[0.456,0.79,0.064,0.096],[0.55,0.67,0.064,0.096],[0.5760000000000001,0.79,0.064,0.096],[0.67,0.67,0.064,0.096],[0.6960000000000001,0.79,0.064,0.096],[0.79,0.67,0.064,0.096],[0.8160000000000001,0.79,0.064,0.096],[0.89,0.67,0.064,0.096],[0.916,0.79,0.064,0.096]]}]},
+        {"id":"horses","name":"호스슈 테일","detail":"좌우 절개가 있는 열린 U자형","price":10300,"level":0,"profile":9,"mass":5,
+          "optics":[{"surface":"face","housing":[[0.328,0.7],[0.41,0.91],[0.815,0.919],[0.956,0.815],[0.962,0.589],[0.843,0.498],[0.442,0.51]],"traces":[[[0.443,0.829],[0.418,0.704],[0.506,0.585],[0.821,0.583],[0.905,0.708],[0.867,0.854]]],"rings":[],"tiles":[]}]},
+        {"id":"spinebar","name":"스파인 바 테일","detail":"중앙이 솟는 전폭 붉은 날개","price":12000,"level":0,"profile":10,"mass":5,
+          "optics":[{"surface":"face","housing":[[0,0.86],[0.27,0.867],[0.42,0.77],[0.76,0.73],[0.97,0.81],[0.967,0.59],[0.78,0.57],[0.4,0.63],[0.24,0.742],[0,0.753]],"traces":[[[0,0.815],[0.25,0.818],[0.45,0.702],[0.78,0.653],[0.964,0.746]]],"rings":[],"tiles":[]}]},
+        {"id":"porthole","name":"포트홀 링 테일","detail":"독립된 두 개의 원형 링","price":13300,"level":0,"profile":11,"mass":7,
+          "optics":[{"surface":"face","housing":[[0.665,0.72],[0.6575,0.7887],[0.6358,0.8492],[0.6025,0.8941],[0.5617,0.9179],[0.5183,0.9179],[0.4775,0.8941],[0.4442,0.8492],[0.4225,0.7887],[0.415,0.72],[0.4225,0.6513],[0.4442,0.5908],[0.4775,0.5459],[0.5183,0.5221],[0.5617,0.5221],[0.6025,0.5459],[0.6358,0.5908],[0.6575,0.6513]],"traces":[],"rings":[[0.54,0.72,0.086,0.145]],"tiles":[]},{"surface":"face","housing":[[0.952,0.72],[0.9445,0.7887],[0.9228,0.8492],[0.8895,0.8941],[0.8487,0.9179],[0.8053,0.9179],[0.7645,0.8941],[0.7312,0.8492],[0.7095,0.7887],[0.702,0.72],[0.7095,0.6513],[0.7312,0.5908],[0.7645,0.5459],[0.8053,0.5221],[0.8487,0.5221],[0.8895,0.5459],[0.9228,0.5908],[0.9445,0.6513]],"traces":[],"rings":[[0.827,0.72,0.086,0.145]],"tiles":[]}]},
+        {"id":"prong","name":"트리플 프롱 테일","detail":"모서리에서 갈라지는 3개의 붉은 날","price":15800,"level":1,"profile":12,"mass":6,"research":"balance",
+          "optics":[{"surface":"face","housing":[[0.31,0.65],[0.48,0.89],[0.92,0.93],[0.983,0.71],[0.93,0.46],[0.62,0.64]],"traces":[[[0.39,0.727],[0.57,0.842],[0.885,0.87]],[[0.55,0.685],[0.75,0.764],[0.933,0.775]],[[0.72,0.628],[0.872,0.656],[0.928,0.57]]],"rings":[],"tiles":[]}]},
+        {"id":"perimeter","name":"페리미터 링 테일","detail":"넓은 오각 렌즈 가장자리 · 사선 점등","price":17200,"level":2,"profile":13,"mass":6,"research":"speed",
+          "optics":[{"surface":"face","housing":[[0.28,0.61],[0.35,0.865],[0.73,0.95],[0.981,0.84],[0.931,0.54],[0.61,0.496]],"traces":[[[0.333,0.65],[0.404,0.817],[0.725,0.895],[0.938,0.82],[0.891,0.563],[0.628,0.551],[0.333,0.65]],[[0.48,0.645],[0.647,0.762],[0.863,0.782]]],"rings":[],"tiles":[]}]}
       ]
     }
   },
@@ -540,6 +662,15 @@ window.GAME_DB = {
         {"id":"soft","name":"낮은 압력","detail":"1.86 / 1.92 bar","benefit":"요철 접지와 빠른 가열","tradeoff":"열이 오르면 접지 저하","price":0,"level":0,"compliance":0.13,"heat":0.18,"rolling":0.10},
         {"id":"balanced","name":"중간 압력","detail":"2.05 / 2.12 bar","benefit":"폭넓은 작동 조건","tradeoff":"특화 세팅보다 이점이 작음","price":0,"level":0,"compliance":0,"heat":0,"rolling":0},
         {"id":"firm","name":"높은 압력","detail":"2.27 / 2.34 bar","benefit":"낮은 구름 저항과 열 상승 억제","tradeoff":"거친 노면의 접지 감소","price":0,"level":0,"compliance":-0.14,"heat":-0.14,"rolling":-0.085}
+      ]
+    },
+    "rideHeight": {
+      "label":"서스펜션 높이","detail":"차체 높이는 무게중심과 바닥 공력을 바꿉니다. 높이를 낮추면 요철에서 서스펜션이 바닥까지 눌리기 쉽습니다.","icon":"suspension",
+      "options":[
+        {"id":"low","name":"낮은 차고","detail":"기준 대비 −28 mm","benefit":"낮은 무게중심과 강한 바닥 공력","tradeoff":"요철과 연석에서 접지 손실","price":0,"level":0,"offset":-0.028,"drag":-0.016,"dfFront":0.034,"dfRear":0.054,"bumpLoss":0.15},
+        {"id":"sport","name":"스포츠 차고","detail":"기준 대비 −14 mm","benefit":"고속 자세와 바닥 공력 개선","tradeoff":"깊은 요철에서 가용 스트로크 감소","price":0,"level":0,"offset":-0.014,"drag":-0.010,"dfFront":0.021,"dfRear":0.028,"bumpLoss":0.057},
+        {"id":"factory","name":"기본 차고","detail":"플랫폼 기준 높이","benefit":"평탄한 서킷과 굴곡진 서킷에 두루 대응","tradeoff":"노면에 특화된 세팅보다 이점이 적음","price":0,"level":0,"offset":0,"drag":0,"dfFront":0,"dfRear":0,"bumpLoss":0},
+        {"id":"lift","name":"롱 스트로크 차고","detail":"기준 대비 +20 mm","benefit":"거친 노면에서 스트로크와 접지 확보","tradeoff":"무게중심 상승과 고속 다운포스 감소","price":0,"level":0,"offset":0.020,"drag":0.012,"dfFront":-0.016,"dfRear":-0.025,"bumpLoss":-0.058}
       ]
     }
   },

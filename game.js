@@ -6,6 +6,7 @@
   const rules = db.rules;
   const physics = window.ApexPhysics;
   const drawing = window.ApexDrawing;
+  const studioArt = window.ApexShowroom;
   const groups = ['parts', 'body', 'tuning'];
   const views = ['front', 'threeQuarter', 'side', 'rear'];
   const pages = ['workshop', 'test', 'garage'];
@@ -70,11 +71,23 @@
           .filter(([track, result]) => tracks.has(track) && Number.isFinite(result?.time))),
       }));
     const readProgress = usable.progress ?? {};
+    const bestTimes = Object.fromEntries(db.tracks.flatMap(track => {
+      const previous = usable.bestTimes?.[track.id];
+      const time = builds.reduce((best, record) => Math.min(best, record.records[track.id]?.time ?? Infinity),
+        Number.isFinite(previous) ? previous : Infinity);
+      return Number.isFinite(time) ? [[track.id, time]] : [];
+    }));
+    const savedColors = Array.isArray(usable.savedColors) ? usable.savedColors.map(color => physics.paintOf(color).id) : [];
     return {
       version: rules.version,
       draft: physics.fromDefaults(usable.draft),
       nextId: Math.max(Number.isSafeInteger(usable.nextId) ? usable.nextId : 1, builds.length + 1),
       builds,
+      bestTimes,
+      savedColors: [...new Set(savedColors.filter(color => color.startsWith('#')))],
+      garageSort: db.garage.sorts.find(sort => sort.id === usable.garageSort)?.id ?? db.garage.sorts[0].id,
+      garageTrack: tracks.has(usable.garageTrack) ? usable.garageTrack
+        : tracks.has(usable.trackId) ? usable.trackId : db.tracks[0].id,
       trackId: tracks.has(usable.trackId) ? usable.trackId : db.tracks[0].id,
       progress: {
         legacyRounds: Number.isSafeInteger(readProgress.legacyRounds) ? Math.max(0, readProgress.legacyRounds)
@@ -121,6 +134,11 @@
   }
 
   const markers = new Map();
+  const photoCache = new Map();
+  const photoQueue = [];
+  const photoJobs = new WeakMap();
+  let photoObserver;
+  let photoFrame;
   const viewsByName = new Map();
   let showroom;
   let cameraView = 'threeQuarter';
@@ -131,6 +149,7 @@
   let choiceB = '';
   let running;
   let latest;
+  let pendingDelete;
 
   function themeName() {
     return document.documentElement.dataset.theme ?? rules.theme.default;
@@ -159,7 +178,9 @@
     byId('budget-meter').setAttribute('aria-label', copy.spent);
     byId('budget-meter').setAttribute('aria-valuemin', '0');
     byId('budget-meter').setAttribute('aria-valuemax', String(rules.budget));
-    byId('paint-picker').setAttribute('aria-label', copy.paint);
+    byId('paint-picker').setAttribute('aria-label', copy.presetPaints);
+    byId('saved-paint-picker').setAttribute('aria-label', copy.savedPaints);
+    byId('paint-channels').setAttribute('aria-label', copy.paintChannels);
     byId('views').setAttribute('aria-label', copy.showroomViews);
     byId('group-picker').setAttribute('aria-label', copy.parts);
     byId('track-map').setAttribute('aria-label', copy.trackMap);
@@ -170,18 +191,32 @@
       applyTheme(Object.keys(rules.theme.modes).find(mode => mode !== themeName()), true);
     });
 
-    for (const paint of db.paints) {
-      const swatch = button('', '', () => {
-        state.draft.paint = paint.id;
-        persist();
-        showDraft();
+    db.paints.forEach(paint => addSwatch(paint, 'paint-picker'));
+    state.savedColors.forEach(color => addSwatch(physics.paintOf(color), 'saved-paint-picker'));
+    const inputPaint = byId('paint-color');
+    inputPaint.addEventListener('input', () => changePaint(inputPaint.value));
+    inputPaint.addEventListener('change', () => changePaint(inputPaint.value, true));
+    const channels = Array.from(byId('paint-channels').querySelectorAll('input'));
+    for (const input of channels) {
+      input.setAttribute('aria-label', format(copy.paintChannel, {channel: input.dataset.channel}));
+      input.addEventListener('change', () => {
+        const hex = channels.map(field => Math.round(physics.clamp(Number(field.value) || 0, 0, 255)).toString(16).padStart(2, '0')).join('');
+        changePaint('#' + hex, true);
       });
-      swatch.style.setProperty('--paint', paint.color);
-      swatch.setAttribute('aria-label', paint.name);
-      swatch.title = paint.name;
-      markers.set(paint.id, swatch);
-      byId('paint-picker').append(swatch);
     }
+    byId('save-paint').addEventListener('click', savePaint);
+    setOptions('build-group', db.garage.groups.map(group => [group.id, group.name]), state.draft.group, false);
+    byId('build-group').addEventListener('change', event => {
+      state.draft.group = event.target.value;
+      persist();
+    });
+    byId('reset-build').addEventListener('click', resetBuild);
+    byId('ride-height-shortcut').addEventListener('click', () => {
+      currentGroup = 'tuning';
+      activeSlots.tuning = 'rideHeight';
+      showCategory();
+      byId('parts-grid').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+    });
     for (const view of views) {
       const item = button(copy[view], '', () => setCamera(view));
       viewsByName.set(view, item);
@@ -195,6 +230,7 @@
       if (currentGroup === node.dataset.group) return;
       currentGroup = node.dataset.group;
       byId('categories').scrollLeft = 0;
+      if (currentGroup === 'body') focusPart(activeSlots.body);
       showCategory();
     }));
     const name = byId('project-name');
@@ -209,6 +245,19 @@
     byId('save-vehicle').addEventListener('click', saveDraft);
     byId('test-draft').addEventListener('click', () => prepare('draft', choiceB));
     byId('garage-compare').addEventListener('click', () => prepare(state.builds[0].id, state.builds[1].id));
+    setOptions('garage-sort', db.garage.sorts.map(sort => [sort.id, sort.name]), state.garageSort, false);
+    setOptions('garage-sort-track', db.tracks.map(track => [track.id, track.name]), state.garageTrack, false);
+    byId('garage-sort').addEventListener('change', event => {
+      state.garageSort = event.target.value;
+      persist();
+      showGarage();
+    });
+    byId('garage-sort-track').addEventListener('change', event => {
+      state.garageTrack = event.target.value;
+      persist();
+      showGarage();
+    });
+    byId('garage-delete').addEventListener('close', settleDelete);
     byId('track-select').addEventListener('change', event => {
       state.trackId = event.target.value;
       persist();
@@ -251,7 +300,7 @@
     });
     showProgress();
     if (page === 'workshop') {
-      showroom ??= window.ApexShowroom.create(byId('vehicle-layer'));
+      showroom ??= studioArt.create(byId('vehicle-layer'));
       showDraft();
     }
     if (page === 'test') showTest();
@@ -281,6 +330,58 @@
     markView();
   }
 
+  function focusPart(slot) {
+    cameraView = slot === 'platform' ? 'threeQuarter' : null;
+    showroom?.setPartView(slot);
+    markView();
+  }
+
+  function addSwatch(paint, target) {
+    const swatch = button('', '', () => changePaint(paint.id, true));
+    swatch.style.setProperty('--paint', paint.color);
+    swatch.setAttribute('aria-label', paint.name);
+    swatch.title = paint.name;
+    markers.set(paint.id, swatch);
+    byId(target).append(swatch);
+  }
+
+  function showPaint() {
+    const paint = physics.paintOf(state.draft.paint);
+    byId('paint-color').value = paint.color;
+    Array.from(byId('paint-channels').querySelectorAll('input')).forEach((input, i) => {
+      input.value = parseInt(paint.color.slice(1 + i * 2, 3 + i * 2), 16);
+    });
+    for (const [id, marker] of markers) marker.setAttribute('aria-pressed', String(id === paint.id));
+    byId('saved-paint-row').hidden = !state.savedColors.length;
+    byId('save-paint').disabled = markers.has(paint.id);
+  }
+
+  function changePaint(value, save = false) {
+    state.draft.paint = physics.paintOf(value).id;
+    showPaint();
+    showroom?.setBuild(state.draft);
+    if (save) persist();
+  }
+
+  function savePaint() {
+    const paint = physics.paintOf(state.draft.paint);
+    if (markers.has(paint.id)) return;
+    state.savedColors.push(paint.id);
+    addSwatch(paint, 'saved-paint-picker');
+    showPaint();
+    persist();
+    announce(format(copy.paintSaved, {color: paint.name}));
+  }
+
+  function resetBuild() {
+    const {name, group, paint} = state.draft;
+    state.draft = physics.fromDefaults({name, group, paint});
+    persist();
+    showDraft();
+    if (currentGroup === 'body') focusPart(activeSlots.body);
+    announce(copy.buildReset);
+  }
+
   function showDraft() {
     const draft = state.draft;
     const name = byId('project-name');
@@ -289,7 +390,9 @@
       resizeName(name);
     }
     byId('platform-name').textContent = physics.option('body', 'platform', draft.body.platform).name;
-    for (const [paint, marker] of markers) marker.setAttribute('aria-pressed', String(paint === draft.paint));
+    byId('build-group').value = draft.group;
+    byId('reset-build').disabled = physics.signature(draft) === referenceSignature;
+    showPaint();
     showroom.setBuild(draft);
     const warning = problem(draft);
     byId('save-vehicle').disabled = Boolean(warning);
@@ -307,16 +410,23 @@
     showProgress();
   }
 
-  function specRows(build) {
-    const stats = physics.probe(physics.vehicle(build));
-    return [
-      label(copy.power, number.format(Math.round(stats.power)), copy.powerUnit),
+  function specRows(build, garage = false) {
+    const stats = physics.probe(physics.vehicle(build), garage);
+    const ps = number.format(Math.round(stats.power));
+    const power = garage ? label(copy.power, ps + ' ' + copy.powerUnit + ' / ' + number.format(Math.round(stats.horsepower)), copy.hpUnit)
+      : label(copy.power, ps, copy.powerUnit);
+    const rows = [
+      power,
       label(copy.mass, number.format(Math.round(stats.mass)), copy.massUnit),
       label(copy.ratio, number.format(Math.round(stats.ratio)), copy.ratioUnit),
       label(copy.grip, stats.grip.toFixed(2), copy.gripUnit),
       label(copy.braking, stats.braking.toFixed(1), copy.distanceUnit),
       label(copy.aero, stats.aero.toFixed(0), copy.massUnit),
     ];
+    if (garage) rows.splice(2, 0, label(copy.zeroToHundred,
+      stats.zeroToHundred === null ? copy.noRecord : stats.zeroToHundred.toFixed(2),
+      stats.zeroToHundred === null ? '' : copy.secondsUnit));
+    return rows;
   }
 
   function showWarning(id, message) {
@@ -338,8 +448,7 @@
       const part = physics.option(group, key, draft[group][key]);
       const row = button('', 'category-button', () => {
         activeSlots[group] = key;
-        const view = group === 'body' && rules.showroom.categoryViews[key];
-        if (view) setCamera(view);
+        if (group === 'body') focusPart(key);
         showCategory();
       });
       row.dataset.slot = key;
@@ -356,6 +465,7 @@
 
     byId('category-name').textContent = definition.label;
     byId('category-detail').textContent = definition.detail;
+    byId('ride-height-shortcut').hidden = group !== 'parts' || slot !== 'suspension';
     byId('category-count').textContent = format(copy.options, {
       available: definition.options.filter(item => available(group, slot, item)).length,
       total: definition.options.length,
@@ -372,6 +482,7 @@
         draft[group][slot] = item.id;
         persist();
         showDraft();
+        if (group === 'body') focusPart(slot);
       });
       card.dataset.part = item.id;
       card.setAttribute('aria-pressed', String(selected));
@@ -413,7 +524,7 @@
   }
 
   function buildIdentity(build) {
-    return JSON.stringify([build.name, build.paint, physics.signature(build)]);
+    return JSON.stringify([build.name, build.group, build.paint, physics.signature(build)]);
   }
 
   function savedCar(build) {
@@ -434,77 +545,206 @@
     showProgress();
   }
 
+  function rankGarage(records, order, trackId) {
+    if (order === 'release') return records;
+    return records.map(record => ({
+      record,
+      value: order === 'price' ? physics.price(record.build) : record.records[trackId]?.time ?? Infinity,
+    })).sort((a, b) => a.value === b.value ? 0 : a.value - b.value).map(entry => entry.record);
+  }
+
+  function putPhoto(job, image) {
+    if (image) {
+      job.image.src = image;
+      job.image.hidden = false;
+      job.status.hidden = true;
+    } else {
+      job.status.textContent = copy.garageShotUnavailable;
+    }
+  }
+
+  function paintNextPhoto() {
+    photoFrame = 0;
+    const job = photoQueue.shift();
+    if (!job) return;
+    if (job.figure.isConnected && currentPage === 'garage') {
+      if (!photoCache.has(job.key)) {
+        let image;
+        try {
+          image = studioArt.capture(job.build);
+        } catch (error) {
+          console.error(error);
+        }
+        photoCache.set(job.key, image ?? null);
+        if (photoCache.size > rules.showroom.captureCache) photoCache.delete(photoCache.keys().next().value);
+      }
+      putPhoto(job, photoCache.get(job.key));
+    }
+    if (photoQueue.length) photoFrame = requestAnimationFrame(paintNextPhoto);
+  }
+
+  function queuePhoto(job) {
+    photoQueue.push(job);
+    if (!photoFrame) photoFrame = requestAnimationFrame(paintNextPhoto);
+  }
+
+  function garagePhoto(build) {
+    const figure = create('figure', 'stage garage-shot');
+    figure.style.aspectRatio = rules.showroom.captureWidth + '/' + rules.showroom.captureHeight;
+    const floor = create('div', 'stage-floor');
+    floor.setAttribute('aria-hidden', 'true');
+    const image = create('img');
+    image.alt = format(copy.garageShot, {name: build.name});
+    image.hidden = true;
+    image.decoding = 'async';
+    const status = create('figcaption', 'shot-status', copy.garageShotLoading);
+    figure.append(floor, image, status);
+    const job = {build, figure, image, status, key: studioArt.photoKey(build)};
+    if (photoCache.has(job.key)) {
+      putPhoto(job, photoCache.get(job.key));
+    } else if ('IntersectionObserver' in window) {
+      photoJobs.set(figure, job);
+      photoObserver ??= new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          photoObserver.unobserve(entry.target);
+          queuePhoto(photoJobs.get(entry.target));
+        }
+      });
+      photoObserver.observe(figure);
+    } else {
+      queuePhoto(job);
+    }
+    return figure;
+  }
+
+  function deleteFromGarage(record) {
+    const dialog = byId('garage-delete');
+    pendingDelete = record.id;
+    dialog.returnValue = 'cancel';
+    byId('delete-name').textContent = record.build.name;
+    dialog.showModal();
+  }
+
+  function removeSavedCar(id) {
+    const record = state.builds.find(entry => entry.id === id);
+    if (!record) return null;
+    state.builds = state.builds.filter(entry => entry.id !== id);
+    const key = buildIdentity(record.build);
+    running?.discarded.add(key);
+    if (latest?.entries.some(entry => buildIdentity(entry.build) === key)) latest = undefined;
+    if (choiceA === id) choiceA = 'draft';
+    if (choiceB === id) choiceB = '';
+    return record;
+  }
+
+  function settleDelete() {
+    const id = pendingDelete;
+    pendingDelete = null;
+    if (byId('garage-delete').returnValue !== 'delete' || !id) return;
+    const record = removeSavedCar(id);
+    if (!record) return;
+    persist();
+    showProgress();
+    if (currentPage === 'garage') {
+      showGarage();
+      const next = state.builds.length ? byId('garage-sort') : byId('garage-content').querySelector('button');
+      next?.focus({preventScroll: true});
+    }
+    announce(format(copy.removedVehicle, {name: record.build.name}));
+  }
+
+  function garageCard(record) {
+    const {build} = record;
+    const {body: {platform}, parts: {engine}} = physics.resolve(build);
+    const card = create('article', 'panel garage-card');
+    card.style.setProperty('--car-color', physics.paintOf(build.paint).color);
+    const info = create('div', 'garage-card-heading');
+    info.append(create('h3', '', build.name), create('p', 'garage-meta', platform.name + ' · ' + engine.name),
+      create('strong', 'garage-cost mono', credit(physics.price(build))));
+    const records = create('dl', 'garage-records');
+    for (const track of db.tracks) {
+      const result = record.records[track.id];
+      const row = label(track.name, result ? elapsed(result.time) : copy.noRecord);
+      if (state.garageSort === 'lap' && state.garageTrack === track.id) row.classList.add('ranked-record');
+      records.append(row);
+    }
+    const data = create('div', 'garage-data');
+    const specs = create('dl', 'garage-spec-preview');
+    specs.id = 'garage-specs-' + record.id;
+    specs.append(...specRows(build, true));
+    data.append(records, specs);
+    const specToggle = button(copy.vehicleSpecs, 'text-button garage-spec-toggle');
+    specToggle.setAttribute('aria-controls', specs.id);
+    info.append(specToggle);
+    let pinned = false;
+    const showSpecs = visible => {
+      specs.hidden = !visible;
+      data.classList.toggle('showing-specs', visible);
+      specToggle.setAttribute('aria-expanded', String(visible));
+    };
+    showSpecs(false);
+    card.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse') showSpecs(true);
+    });
+    card.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'mouse' && !pinned) showSpecs(false);
+    });
+    card.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !specs.hidden) {
+        pinned = false;
+        showSpecs(false);
+      }
+    });
+    specToggle.addEventListener('click', () => {
+      pinned = specs.hidden;
+      showSpecs(pinned);
+    });
+    const actions = create('div', 'garage-buttons');
+    actions.append(button(copy.load, 'button secondary', () => {
+      state.draft = physics.fromDefaults(build);
+      persist();
+      navigate('workshop');
+      if (currentGroup === 'body') focusPart(activeSlots.body);
+      announce(format(copy.loaded, {name: build.name}));
+    }), button(copy.test, 'button secondary', () => prepare(record.id, '')),
+    button(copy.removeVehicle, 'button danger', () => deleteFromGarage(record)));
+    card.append(garagePhoto(build), info, data, actions);
+    return card;
+  }
+
   function showGarage() {
     const target = byId('garage-content');
+    photoObserver?.disconnect();
+    cancelAnimationFrame(photoFrame);
+    photoFrame = 0;
+    photoQueue.length = 0;
     byId('garage-total').textContent = format(copy.quantity, {count: state.builds.length});
     byId('garage-compare').disabled = state.builds.length < 2;
+    byId('garage-sort-tools').hidden = !state.builds.length;
+    byId('garage-sort-track-label').hidden = state.garageSort !== 'lap';
     if (!state.builds.length) {
       const blank = create('section', 'panel garage-empty');
-      const icon = create('span', 'part-image');
-      icon.append(drawing.partImage('platform'));
-      blank.append(icon, create('h2', '', copy.emptyGarage), create('p', '', copy.emptyGarageDetail),
+      blank.append(create('h2', '', copy.emptyGarage), create('p', '', copy.emptyGarageDetail),
         button(copy.goWorkshop, 'button primary', () => navigate('workshop')));
       target.replaceChildren(blank);
       return;
     }
-    const grid = create('div', 'garage-grid');
-    for (const record of state.builds) {
-      const {build} = record;
-      const {body: {platform}, parts: {engine}} = physics.resolve(build);
-      const card = create('article', 'panel garage-card');
-      const paint = db.paints.find(entry => entry.id === build.paint);
-      card.style.setProperty('--car-color', paint.color);
-      const info = create('div');
-      info.append(create('h2', '', build.name), create('p', 'garage-meta', platform.name + ' · ' + engine.name),
-        create('strong', 'garage-cost mono', credit(physics.price(build))));
-      const image = drawing.partImage('platform', platform, build);
-      image.classList.add('garage-car');
-      const records = create('dl', 'garage-records');
-      for (const track of db.tracks) {
-        records.append(label(track.name, record.records[track.id] ? elapsed(record.records[track.id].time) : copy.noRecord));
+    target.replaceChildren(...db.garage.groups.map(group => {
+      const section = create('section', 'garage-group');
+      const members = rankGarage(state.builds.filter(record => record.build.group === group.id), state.garageSort, state.garageTrack);
+      const header = create('header', 'garage-group-heading');
+      header.append(create('h2', '', group.name), create('span', 'catalogue-count mono', format(copy.quantity, {count: members.length})));
+      section.append(header);
+      if (members.length) {
+        const grid = create('div', 'garage-grid');
+        grid.append(...members.map(garageCard));
+        section.append(grid);
+      } else {
+        section.append(create('p', 'panel garage-group-empty', copy.emptyGroup));
       }
-      const data = create('div', 'garage-data');
-      const specs = create('dl', 'garage-spec-preview');
-      specs.id = 'garage-specs-' + record.id;
-      specs.append(...specRows(build));
-      data.append(records, specs);
-      const specToggle = button(copy.vehicleSpecs, 'text-button garage-spec-toggle');
-      specToggle.setAttribute('aria-controls', specs.id);
-      info.append(specToggle);
-      let pinned = false;
-      const showSpecs = visible => {
-        specs.hidden = !visible;
-        data.classList.toggle('showing-specs', visible);
-        specToggle.setAttribute('aria-expanded', String(visible));
-      };
-      showSpecs(false);
-      card.addEventListener('pointerenter', event => {
-        if (event.pointerType === 'mouse') showSpecs(true);
-      });
-      card.addEventListener('pointerleave', event => {
-        if (event.pointerType === 'mouse' && !pinned) showSpecs(false);
-      });
-      card.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !specs.hidden) {
-          pinned = false;
-          showSpecs(false);
-        }
-      });
-      specToggle.addEventListener('click', () => {
-        pinned = specs.hidden;
-        showSpecs(pinned);
-      });
-      const actions = create('div', 'garage-buttons');
-      actions.append(button(copy.load, 'button secondary', () => {
-        state.draft = physics.fromDefaults(build);
-        persist();
-        navigate('workshop');
-        announce(format(copy.loaded, {name: build.name}));
-      }), button(copy.test, 'button secondary', () => prepare(record.id, '')));
-      card.append(info, image, data, actions);
-      grid.append(card);
-    }
-    target.replaceChildren(grid);
+      return section;
+    }));
   }
 
   function getBuild(id) {
@@ -521,7 +761,7 @@
     navigate('test');
   }
 
-  function setOptions(id, choices, selected) {
+  function setOptions(id, choices, selected, disabled = Boolean(running)) {
     const node = byId(id);
     node.replaceChildren(...choices.map(([value, name]) => {
       const item = create('option', '', name);
@@ -529,7 +769,7 @@
       return item;
     }));
     node.value = selected;
-    node.disabled = Boolean(running);
+    node.disabled = disabled;
   }
 
   function compareProblem() {
@@ -540,7 +780,7 @@
   }
 
   function bestTime(track) {
-    return Math.min(...state.builds.map(record => record.records[track.id]?.time ?? Infinity));
+    return state.bestTimes[track.id] ?? Infinity;
   }
 
   function referenceLap(track) {
@@ -647,7 +887,7 @@
     if (message) return announce(message);
     const track = tracks.get(state.trackId);
     const builds = [getBuild(choiceA), getBuild(choiceB)].filter(Boolean).map(physics.fromDefaults);
-    running = {track, time: 0};
+    running = {track, time: 0, discarded: new Set()};
     latest = undefined;
     showTest();
     requestAnimationFrame(() => {
@@ -681,11 +921,15 @@
   }
 
   function finish() {
-    const {track, entries, frame} = running;
+    const {track, entries, frame, discarded} = running;
     cancelAnimationFrame(frame);
     running = undefined;
-    const completed = research(track, Math.min(...entries.map(entry => entry.result.time)), bestTime(track));
+    const time = Math.min(...entries.map(entry => entry.result.time));
+    const previous = bestTime(track);
+    const completed = research(track, time, previous);
+    if (time < previous) state.bestTimes[track.id] = time;
     for (const entry of entries) {
+      if (discarded.has(buildIdentity(entry.build))) continue;
       const {record} = savedCar(entry.build);
       const {sample, ...result} = entry.result;
       if (!record.records[track.id] || result.time < record.records[track.id].time) record.records[track.id] = result;

@@ -46,7 +46,11 @@
           <h1 data-copy="workshopTitle"></h1>
           <p data-copy="workshopDetail"></p>
         </div>
-        <button id="save-vehicle" type="button" class="button secondary"><span class="ui-icon i-save" aria-hidden="true"></span><span data-copy="save"></span></button>
+        <div class="workshop-heading-actions">
+          <label class="compact-select"><span data-copy="vehicleGroup"></span><select id="build-group"></select></label>
+          <button id="reset-build" type="button" class="button secondary"><span class="ui-icon i-rotate" aria-hidden="true"></span><span data-copy="resetBuild"></span></button>
+          <button id="save-vehicle" type="button" class="button secondary"><span class="ui-icon i-save" aria-hidden="true"></span><span data-copy="save"></span></button>
+        </div>
       </header>
       <div class="work-grid">
         <aside class="panel configuration">
@@ -75,7 +79,26 @@
             <div id="views" class="view-buttons" role="group"></div>
             <div class="stage-tools">
               <span class="rotate-hint"><span class="ui-icon i-rotate" aria-hidden="true"></span><span data-copy="rotate"></span></span>
+            </div>
+          </section>
+
+          <section class="panel paint-panel" aria-labelledby="paint-label">
+            <div class="paint-editor">
+              <label class="paint-sample"><span id="paint-label" data-copy="paint"></span><input id="paint-color" type="color"></label>
+              <div class="paint-channels" id="paint-channels" role="group">
+                <label><span>R</span><input type="number" min="0" max="255" inputmode="numeric" data-channel="R"></label>
+                <label><span>G</span><input type="number" min="0" max="255" inputmode="numeric" data-channel="G"></label>
+                <label><span>B</span><input type="number" min="0" max="255" inputmode="numeric" data-channel="B"></label>
+              </div>
+              <button class="button secondary" id="save-paint" type="button" data-copy="savePaint"></button>
+            </div>
+            <div class="paint-collection">
+              <span class="paint-collection-label" data-copy="presetPaints"></span>
               <div class="paint-picker" id="paint-picker" role="group"></div>
+            </div>
+            <div class="paint-collection" id="saved-paint-row" hidden>
+              <span class="paint-collection-label" data-copy="savedPaints"></span>
+              <div class="paint-picker" id="saved-paint-picker" role="group"></div>
             </div>
           </section>
 
@@ -85,6 +108,7 @@
               <span class="catalogue-count mono" id="category-count"></span>
               <p id="category-detail"></p>
             </header>
+            <button class="button secondary ride-height-shortcut" id="ride-height-shortcut" type="button" data-copy="adjustRideHeight" hidden></button>
             <div id="parts-grid" class="parts-grid"></div>
           </section>
         </div>
@@ -167,9 +191,23 @@
           <button type="button" id="garage-compare" class="button secondary"><span class="ui-icon i-compare" aria-hidden="true"></span><span data-copy="vs"></span></button>
         </div>
       </header>
+      <div id="garage-sort-tools" class="garage-sort-tools" hidden>
+        <label class="compact-select"><span data-copy="garageSort"></span><select id="garage-sort"></select></label>
+        <label class="compact-select" id="garage-sort-track-label" hidden><span data-copy="garageSortTrack"></span><select id="garage-sort-track"></select></label>
+      </div>
       <div id="garage-content"></div>
     </section>
   </main>
+  <dialog id="garage-delete" class="panel garage-delete" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title" data-copy="removeVehicleTitle"></h2>
+      <p id="delete-name"></p>
+      <div class="delete-actions">
+        <button class="button secondary" type="submit" value="cancel" data-copy="cancel" autofocus></button>
+        <button class="button danger" type="submit" value="delete" data-copy="removeVehicle"></button>
+      </div>
+    </form>
+  </dialog>
   <footer class="footer">
     <span class="mono" data-copy="copyYear"></span>
     <button id="export-game" type="button" class="text-button" data-copy="export"></button>

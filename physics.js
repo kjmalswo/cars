@@ -11,6 +11,14 @@
     return db[group][slot].options.find(item => item.id === id);
   }
 
+  function paintOf(value) {
+    const id = typeof value === 'string' ? value.toLowerCase() : '';
+    const preset = db.paints.find(paint => paint.id === id || paint.color === id);
+    if (preset) return preset;
+    if (/^#[0-9a-f]{6}$/.test(id)) return {...db.customPaint, id, color: id, name: id.toUpperCase()};
+    return db.paints.find(paint => paint.id === db.defaultBuild.paint);
+  }
+
   function fromDefaults(input = {}) {
     input ??= {};
     const build = {};
@@ -21,7 +29,8 @@
         slot, option(group, slot, input[group]?.[slot])?.id ?? db.defaultBuild[group][slot],
       ]));
     }
-    build.paint = db.paints.find(paint => paint.id === input.paint)?.id ?? db.defaultBuild.paint;
+    build.paint = paintOf(input.paint).id;
+    build.group = db.garage.groups.find(group => group.id === input.group)?.id ?? db.defaultBuild.group;
     return build;
   }
 
@@ -82,6 +91,7 @@
     const {parts, body, tuning} = resolve(build);
     const {platform} = body;
     const {engine, gearbox, suspension, brakes, wheels, tires} = parts;
+    const {rideHeight} = tuning;
     const equipment = Object.entries({...parts, ...body}).filter(([key]) => key !== 'platform');
     const staticMass = equipment.reduce((sum, [, part]) => sum + (part.mass ?? 0), platform.mass);
     const frontMass = equipment.reduce((sum, [key, part]) => {
@@ -93,11 +103,11 @@
     const rotatingMass = (wheels.mass * wheels.inertia + tires.mass) * p.rotatingWheelFactor;
     const car = {
       parts, body, tuning, staticMass, frontal, rotatingMass,
-      cg: platform.cg + (engine.cg ?? 0) + suspension.cg + (body.roof.cg ?? 0),
-      drag: aero('drag', platform.drag) + wheels.aero +
+      cg: platform.cg + (engine.cg ?? 0) + suspension.cg + (body.roof.cg ?? 0) + rideHeight.offset * p.chassis.rideCgShare,
+      drag: aero('drag', platform.drag) + wheels.aero + rideHeight.drag +
         (tires.front + tires.rear - p.airflow.referenceWidth) * p.airflow.tireDrag,
-      frontDownforce: aero('dfFront', platform.dfFront),
-      rearDownforce: aero('dfRear', platform.dfRear),
+      frontDownforce: aero('dfFront', platform.dfFront) + rideHeight.dfFront,
+      rearDownforce: aero('dfRear', platform.dfRear) + rideHeight.dfRear,
       brakeCooling: brakes.cooling * (1 + aero('cooling')),
       fuelStart: p.fuelLoad * p.fuelDensity,
       finalRatio: gearbox.final * tuning.finalDrive.factor,
@@ -179,7 +189,7 @@
 
   function gripForces(car, track, row, speed, mass, temperature) {
     const {suspension, tires, wheels, steering} = car.parts;
-    const {camber, pressure} = car.tuning;
+    const {camber, pressure, rideHeight} = car.tuning;
     const {chassis} = p;
     const trackWidth = car.body.platform.trackWidth;
     const dynamicAir = p.airDensity * speed ** 2 * p.dragShare;
@@ -188,11 +198,11 @@
     const lateralLoad = mass * speed ** 2 * row.curvature;
     const transfer = lateralLoad * car.cg / trackWidth;
     const effectiveTemp = clamp(1 - (temperature - tires.optimum) ** 2 * p.tireTempPenalty, p.minTemperatureGrip, 1);
-    const bumpLoss = chassis.roughPenalty * track.roughness * (
+    const bumpLoss = chassis.roughPenalty * track.roughness * Math.max(0,
       Math.max(0, suspension.stiffness - chassis.referenceStroke) * chassis.stiffnessLoss +
       Math.max(0, chassis.referenceDamping - suspension.damping) * chassis.dampingLoss +
       Math.max(0, chassis.referenceCompliance - tires.compliance - pressure.compliance) +
-      Math.max(0, car.unsprungMass - chassis.referenceUnsprung) * chassis.unsprungPenalty
+      Math.max(0, car.unsprungMass - chassis.referenceUnsprung) * chassis.unsprungPenalty + rideHeight.bumpLoss
     );
     const mu = tires.mu * track.grip * effectiveTemp * (1 - bumpLoss);
     const normalFront = wheelForce(frontNormal, clamp(transfer * car.frontal * p.transferForCorner, 0, frontNormal), mu, tires.front, wheels.front);
@@ -263,7 +273,35 @@
     return Math.min(front / brakeBias, rear / (1 - brakeBias), available);
   }
 
-  function probe(car) {
+  function driveAcceleration(car, grip, row, speed, mass, transmission) {
+    const frontShare = car.body.platform.awd;
+    const pitchForce = Math.min(transmission, grip.rear + (frontShare > 0 ? grip.front : 0));
+    const {front, rear} = pitchedGrip(car, grip, -pitchForce);
+    const poweredGrip = frontShare ? Math.min(front / frontShare, rear / (1 - frontShare)) : rear;
+    const force = Math.min(transmission, poweredGrip * p.tractionBias);
+    return clamp((force - resistance(car, row, speed, mass)) / (mass + car.rotatingMass),
+      -p.gravity * p.maxLongitudinal, p.gravity * p.maxLongitudinal);
+  }
+
+  function launchTime(car, track, row, mass, temperature) {
+    let time = 0;
+    let lastGear = 0;
+    const end = p.brakeProbeSpeed;
+    for (let speed = 0; speed < end; speed += p.launchStep) {
+      const increment = Math.min(end - speed, p.launchStep);
+      const middle = speed + increment / 2;
+      const gear = gearForce(car, middle);
+      const grip = gripForces(car, track, row, middle, mass, temperature);
+      const acceleration = driveAcceleration(car, grip, row, middle, mass, gear.force);
+      if (acceleration <= 0) return null;
+      if (gear.gear > lastGear) time += (gear.gear - lastGear) * car.parts.gearbox.shift;
+      lastGear = gear.gear;
+      time += increment / acceleration;
+    }
+    return time;
+  }
+
+  function probe(car, includeLaunch = false) {
     const neutralTrack = {grip: 1, roughness: 0};
     const row = {curvature: 0, grade: 0};
     const mass = car.staticMass + car.fuelStart;
@@ -272,6 +310,8 @@
     const braking = brakeForce(car, gripForces(car, neutralTrack, row, p.brakeProbeSpeed, mass, temperature), p.initialBrakeTemp);
     return {
       power: car.power,
+      horsepower: car.power * p.wattsPerPS / p.wattsPerHp,
+      zeroToHundred: includeLaunch ? launchTime(car, neutralTrack, row, mass, temperature) : null,
       mass: car.staticMass,
       ratio: car.power * 1000 / car.staticMass,
       grip: grip.corner / (mass * p.gravity),
@@ -314,14 +354,7 @@
         const mass = massAt(i);
         const speed = speeds[i];
         const grip = gripAt(i, speed);
-        const transmission = gearForce(car, speed).force;
-        const frontShare = car.body.platform.awd;
-        const pitchForce = Math.min(transmission, grip.rear + (frontShare > 0 ? grip.front : 0));
-        const {front, rear} = pitchedGrip(car, grip, -pitchForce);
-        const poweredGrip = frontShare ? Math.min(front / frontShare, rear / (1 - frontShare)) : rear;
-        const force = Math.min(transmission, poweredGrip * p.tractionBias);
-        const acceleration = clamp((force - resistance(car, rows[i], speed, mass)) /
-          (mass + car.rotatingMass), -p.gravity * p.maxLongitudinal, p.gravity * p.maxLongitudinal);
+        const acceleration = driveAcceleration(car, grip, rows[i], speed, mass, gearForce(car, speed).force);
         speeds[j] = Math.min(speeds[j], Math.sqrt(Math.max(p.minSpeed ** 2, speed ** 2 + 2 * acceleration * step)));
       }
 
@@ -384,5 +417,5 @@
     return result;
   }
 
-  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, price, fitment, vehicle, probe, worldTrack, simulate};
+  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, vehicle, probe, worldTrack, simulate};
 })();

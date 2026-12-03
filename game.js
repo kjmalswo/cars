@@ -179,6 +179,9 @@
   let running;
   let latest;
   let pendingDelete;
+  let specBubble;
+  let specAnchor;
+  let specBubbleTimer;
 
   function themeName() {
     return document.documentElement.dataset.theme ?? rules.theme.default;
@@ -294,6 +297,11 @@
     byId('skip-replay').addEventListener('click', () => { if (running?.entries) finish(); });
     byId('export-game').addEventListener('click', exportSingleFile);
     window.addEventListener('hashchange', restorePage);
+    window.addEventListener('resize', positionSpecBubble);
+    window.addEventListener('scroll', positionSpecBubble, {passive: true});
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape') hideSpecBubble();
+    });
     const resize = new ResizeObserver(() => {
       if (currentPage === 'test') paintTelemetry(running, running?.time ?? 0);
     });
@@ -316,6 +324,7 @@
   }
 
   function showPage(page) {
+    hideSpecBubble();
     currentPage = page;
     for (const target of pages) byId(target).hidden = target !== page;
     document.querySelectorAll('.navigation [data-page-link]').forEach(node => {
@@ -690,7 +699,70 @@
     return figure;
   }
 
+  function hideSpecBubble(card = specAnchor) {
+    if (!specAnchor || card !== specAnchor) return;
+    clearTimeout(specBubbleTimer);
+    specAnchor = undefined;
+    specBubble.hidden = true;
+  }
+
+  function scheduleSpecBubbleHide(card) {
+    if (!card || card !== specAnchor) return;
+    clearTimeout(specBubbleTimer);
+    specBubbleTimer = setTimeout(() => hideSpecBubble(card), 140);
+  }
+
+  function positionSpecBubble() {
+    if (!specAnchor) return;
+    const anchor = specAnchor.getBoundingClientRect();
+    const {clientWidth: screenWidth, clientHeight: screenHeight} = document.documentElement;
+    if (!specAnchor.isConnected || anchor.bottom <= 0 || anchor.top >= screenHeight) {
+      hideSpecBubble();
+      return;
+    }
+    const {width, height} = specBubble.getBoundingClientRect();
+    const gap = 10;
+    const edge = 12;
+    const choices = [
+      {side:'right', space:screenWidth - anchor.right, size:width, horizontal:true},
+      {side:'left', space:anchor.left, size:width, horizontal:true},
+      {side:'above', space:anchor.top, size:height, horizontal:false},
+      {side:'below', space:screenHeight - anchor.bottom, size:height, horizontal:false},
+    ];
+    const {side, horizontal} = choices.find(choice => choice.space >= choice.size + gap + edge) ??
+      choices.reduce((best, choice) => choice.space / choice.size > best.space / best.size ? choice : best);
+    const centerX = (anchor.left + anchor.right) / 2;
+    const centerY = (anchor.top + anchor.bottom) / 2;
+    const x = horizontal ? (side === 'right' ? anchor.right + gap : anchor.left - width - gap)
+      : physics.clamp(centerX - width / 2, edge, Math.max(edge, screenWidth - width - edge));
+    const y = horizontal ? physics.clamp(centerY - height / 2, edge, Math.max(edge, screenHeight - height - edge))
+      : (side === 'below' ? anchor.bottom + gap : anchor.top - height - gap);
+    const arrow = horizontal ? physics.clamp(centerY - y, 15, height - 15) : physics.clamp(centerX - x, 15, width - 15);
+    specBubble.dataset.side = side;
+    specBubble.style.left = x + 'px';
+    specBubble.style.top = y + 'px';
+    specBubble.style.setProperty('--bubble-arrow', arrow + 'px');
+  }
+
+  function showSpecBubble(card, specs) {
+    if (!specBubble) {
+      specBubble = create('div', 'garage-spec-bubble');
+      specBubble.setAttribute('aria-hidden', 'true');
+      specBubble.addEventListener('pointerenter', () => clearTimeout(specBubbleTimer));
+      specBubble.addEventListener('pointerleave', () => scheduleSpecBubbleHide(specAnchor));
+      document.body.append(specBubble);
+    }
+    clearTimeout(specBubbleTimer);
+    specAnchor = card;
+    const list = create('dl', 'garage-spec-grid');
+    list.append(...Array.from(specs.children, row => row.cloneNode(true)));
+    specBubble.replaceChildren(create('p', 'garage-spec-bubble-title', copy.vehicleSpecs), list);
+    specBubble.hidden = false;
+    positionSpecBubble();
+  }
+
   function deleteFromGarage(record) {
+    hideSpecBubble();
     const dialog = byId('garage-delete');
     pendingDelete = record.id;
     dialog.returnValue = 'cancel';
@@ -745,14 +817,13 @@
       records.append(row);
     }
     const data = create('div', 'garage-data');
-    const specs = create('dl', 'garage-spec-preview');
+    const specs = create('dl', 'garage-spec-grid garage-spec-preview');
     specs.id = 'garage-specs-' + record.id;
     specs.append(...specRows(build, true));
     data.append(records, specs);
     const specToggle = makeSwitch(copy.vehicleSpecs, false, 'garage-spec-toggle');
     specToggle.setAttribute('aria-controls', specs.id);
     info.append(specToggle);
-    let pinned = false;
     const showSpecs = visible => {
       specs.hidden = !visible;
       data.classList.toggle('showing-specs', visible);
@@ -760,20 +831,19 @@
     };
     showSpecs(false);
     card.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'mouse') showSpecs(true);
+      if (event.pointerType === 'mouse' && specs.hidden) showSpecBubble(card, specs);
     });
     card.addEventListener('pointerleave', event => {
-      if (event.pointerType === 'mouse' && !pinned) showSpecs(false);
+      if (event.pointerType === 'mouse') scheduleSpecBubbleHide(card);
     });
     card.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !specs.hidden) {
-        pinned = false;
         showSpecs(false);
       }
     });
     specToggle.addEventListener('click', () => {
-      pinned = specs.hidden;
-      showSpecs(pinned);
+      hideSpecBubble(card);
+      showSpecs(specs.hidden);
     });
     const actions = create('div', 'garage-buttons');
     actions.append(button(copy.load, 'button secondary', () => {
@@ -789,6 +859,7 @@
   }
 
   function showGarage() {
+    hideSpecBubble();
     const target = byId('garage-content');
     photoObserver?.disconnect();
     cancelAnimationFrame(photoFrame);

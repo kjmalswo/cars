@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11151b">
+  <title></title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="nav-shell">
+      <button class="brand" type="button" data-page-link="workshop">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><strong data-copy="brand"></strong><small data-copy="brandDetail"></small></span>
+      </button>
+      <nav class="navigation">
+        <button type="button" data-page-link="workshop"><span class="ui-icon i-workshop" aria-hidden="true"></span><span data-copy="workshop"></span></button>
+        <button type="button" data-page-link="test"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="test"></span></button>
+        <button type="button" data-page-link="garage"><span class="ui-icon i-garage" aria-hidden="true"></span><span data-copy="garage"></span><span id="nav-count" class="nav-count"></span></button>
+      </nav>
+      <div class="round-indicator"><span aria-hidden="true"></span><strong id="round-label"></strong></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section id="workshop" class="page">
+      <header class="page-heading">
+        <div>
+          <h1 data-copy="workshopTitle"></h1>
+          <p data-copy="workshopDetail"></p>
+        </div>
+        <button id="save-vehicle" type="button" class="button secondary"><span class="ui-icon i-save" aria-hidden="true"></span><span data-copy="save"></span></button>
+      </header>
+      <div class="work-grid">
+        <aside class="panel configuration">
+          <div class="panel-heading"><h2 data-copy="parts"></h2><span class="ui-icon i-adjust" aria-hidden="true"></span></div>
+          <div class="group-picker" id="group-picker" role="group">
+            <button type="button" data-group="parts" data-copy="engineering"></button>
+            <button type="button" data-group="body" data-copy="exterior"></button>
+            <button type="button" data-group="tuning" data-copy="tuning"></button>
+          </div>
+          <div id="categories" class="category-list"></div>
+        </aside>
+
+        <div class="workbench">
+          <section class="stage" aria-labelledby="stage-label">
+            <div class="stage-floor" aria-hidden="true"></div>
+            <div id="vehicle-layer" class="vehicle-layer"></div>
+            <div class="stage-heading">
+              <span id="stage-label" class="stage-label" data-copy="stageName"></span>
+              <label class="project">
+                <span class="sr-only" data-copy="projectName"></span>
+                <input class="project-name" id="project-name" type="text" autocomplete="off" spellcheck="false">
+                <span class="ui-icon i-edit" aria-hidden="true"></span>
+              </label>
+              <span id="platform-name" class="platform-name"></span>
+            </div>
+            <div id="views" class="view-buttons" role="group"></div>
+            <div class="stage-tools">
+              <span class="rotate-hint"><span class="ui-icon i-rotate" aria-hidden="true"></span><span data-copy="rotate"></span></span>
+              <div class="paint-picker" id="paint-picker" role="group"></div>
+            </div>
+          </section>
+
+          <section class="catalogue" aria-labelledby="category-name">
+            <header class="catalogue-heading">
+              <h2 id="category-name"></h2>
+              <span class="catalogue-count mono" id="category-count"></span>
+              <p id="category-detail"></p>
+            </header>
+            <div id="parts-grid" class="parts-grid"></div>
+          </section>
+        </div>
+
+        <aside class="readout">
+          <section class="panel budget-panel">
+            <div class="panel-heading"><h2 data-copy="budget"></h2><span class="currency-icon" data-copy="credits" aria-hidden="true"></span></div>
+            <div class="budget-amount"><strong class="mono" id="remaining"></strong><span data-copy="credits"></span></div>
+            <div class="budget-caption"><span data-copy="remaining"></span><span id="budget-limit" class="mono"></span></div>
+            <div id="budget-meter" class="budget-meter" role="progressbar"><span id="budget-fill"></span></div>
+            <div class="budget-used"><span data-copy="spent"></span><strong id="spent" class="mono"></strong></div>
+          </section>
+          <section class="panel specs-panel">
+            <div class="panel-heading"><h2 data-copy="specs"></h2><span class="ui-icon i-wave" aria-hidden="true"></span></div>
+            <dl id="specs" class="spec-list"></dl>
+          </section>
+          <div class="workshop-actions">
+            <p id="build-warning" class="inline-warning" hidden></p>
+            <button type="button" id="test-draft" class="button primary"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="goTest"></span><span class="button-corner" aria-hidden="true"></span></button>
+          </div>
+          <section class="panel research-panel">
+            <div class="panel-heading"><h2 data-copy="research"></h2><span id="research-count" class="mono"></span></div>
+            <p data-copy="researchDetail"></p>
+            <div class="research-ticks" id="research-ticks" aria-hidden="true"></div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="test" class="page" hidden>
+      <header class="page-heading">
+        <div><h1 data-copy="test"></h1><p data-copy="testDetail"></p></div>
+      </header>
+      <div class="test-grid">
+        <div class="test-main">
+          <section class="panel circuit">
+            <div class="circuit-header">
+              <div><span class="stage-label" data-copy="currentTrack"></span><h2 id="track-name"></h2></div>
+              <span id="track-type" class="track-type"></span>
+            </div>
+            <div class="circuit-map"><canvas id="track-map" role="img"></canvas></div>
+            <dl class="circuit-telemetry" id="circuit-telemetry"></dl>
+          </section>
+          <section class="panel chart-panel">
+            <div class="panel-heading"><h2 data-copy="telemetry"></h2><span class="ui-icon i-wave" aria-hidden="true"></span></div>
+            <div class="chart-plot"><canvas id="speed-chart" role="img"></canvas><p id="chart-empty" data-copy="noRun"></p></div>
+          </section>
+        </div>
+        <aside class="test-controls">
+          <section class="panel track-controls">
+            <div class="panel-heading"><h2 data-copy="track"></h2><span class="ui-icon i-test" aria-hidden="true"></span></div>
+            <label class="sr-only" for="track-select" data-copy="track"></label>
+            <select id="track-select"></select>
+            <p id="track-detail" class="track-detail"></p>
+            <dl class="track-facts" id="track-facts"></dl>
+          </section>
+          <section class="panel comparison-controls">
+            <div class="panel-heading"><h2 data-copy="configuration"></h2><span class="ui-icon i-garage" aria-hidden="true"></span></div>
+            <label class="select-label"><i class="series-dot" style="--series:var(--accent)" aria-hidden="true"></i><span data-copy="vehicleA"></span><select id="car-a"></select></label>
+            <label class="select-label"><i class="series-dot" style="--series:var(--blue)" aria-hidden="true"></i><span data-copy="vehicleB"></span><select id="car-b"></select></label>
+            <p id="test-warning" class="inline-warning" hidden></p>
+            <button type="button" class="button primary" id="start-test"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="run"></span></button>
+            <button type="button" class="button secondary" id="skip-replay" data-copy="finishReplay" hidden></button>
+          </section>
+        </aside>
+        <section class="panel test-results" id="test-results" hidden>
+          <div class="panel-heading"><h2 data-copy="results"></h2><span id="result-delta" class="result-delta mono"></span></div>
+          <div id="result-grid" class="result-grid"></div>
+          <div id="unlock-note" class="unlock-note" hidden></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="garage" class="page" hidden>
+      <header class="page-heading">
+        <div><h1 data-copy="garageTitle"></h1><p data-copy="garageDetail"></p></div>
+        <div class="garage-heading-actions">
+          <span id="garage-total" class="catalogue-count mono"></span>
+          <button type="button" id="garage-compare" class="button secondary"><span class="ui-icon i-compare" aria-hidden="true"></span><span data-copy="vs"></span></button>
+        </div>
+      </header>
+      <div id="garage-content"></div>
+    </section>
+  </main>
+  <footer class="footer">
+    <span class="mono" data-copy="copyYear"></span>
+    <button id="export-game" type="button" class="text-button" data-copy="export"></button>
+  </footer>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <script src="game-db.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="physics.js"></script>
+  <script src="showroom.js"></script>
+  <script src="drawing.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

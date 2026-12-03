@@ -1,0 +1,470 @@
+window.GAME_DB = {
+  "copy": {
+    "title": "APEX Works | 차량 개발 시뮬레이터",
+    "brand": "APEX WORKS",
+    "brandDetail": "VEHICLE DEVELOPMENT",
+    "workshop": "개발실",
+    "workshopTitle": "차량 개발실",
+    "workshopDetail": "부품을 조율하고, 다음 랩에서 검증하세요.",
+    "test": "서킷 테스트",
+    "testDetail": "동일한 조건에서 자동 주행으로 세팅을 비교합니다.",
+    "garage": "차고",
+    "garageTitle": "개발 차량 차고",
+    "garageDetail": "저장한 차량을 불러오거나 같은 서킷에서 비교하세요.",
+    "engineering": "성능",
+    "exterior": "외관",
+    "tuning": "세팅",
+    "parts": "부품 구성",
+    "options": "{available} / {total} 사용 가능",
+    "fitted": "장착 중",
+    "locked": "연구 필요",
+    "costDelta": "예산 {delta}",
+    "overBudget": "남은 예산을 초과합니다.",
+    "unlocksAfter": "서킷 테스트 결과로 해금",
+    "budget": "개발 예산",
+    "spent": "사용한 크레딧",
+    "remaining": "남은 크레딧",
+    "budgetOf": "한도 {value}",
+    "specs": "차량 성능",
+    "power": "최고 출력",
+    "mass": "공차 중량",
+    "ratio": "톤당 출력",
+    "grip": "기준 횡가속",
+    "braking": "100–0 km/h",
+    "aero": "다운포스 · 200 km/h",
+    "powerUnit": "PS",
+    "massUnit": "kg",
+    "ratioUnit": "PS/t",
+    "gripUnit": "g",
+    "distanceUnit": "m",
+    "trackDistanceUnit": "km",
+    "speedUnit": "km/h",
+    "torqueUnit": "Nm",
+    "rpmUnit": "rpm",
+    "litresUnit": "L",
+    "front": "전면",
+    "threeQuarter": "사선",
+    "side": "측면",
+    "rear": "후면",
+    "view": "카메라 시점",
+    "stageName": "디자인 스튜디오",
+    "rotate": "드래그하여 회전",
+    "paint": "도장 색상",
+    "fallback": "현재 환경에서 3D 렌더링을 사용할 수 없어 외형을 도식으로 표시합니다.",
+    "projectName": "차량 이름",
+    "sectorShort": "S{number}",
+    "configuration": "선택된 구성",
+    "showroomViews": "차량 시점",
+    "currentTrack": "선택 서킷",
+    "save": "차량 저장",
+    "saved": "{name} 저장 완료",
+    "loaded": "{name}을(를) 개발실로 불러왔습니다.",
+    "savedAlready": "{name}이(가) 이미 차고에 있습니다.",
+    "storageError": "브라우저가 저장을 제한했습니다. 이번 세션에서 계속 플레이할 수 있습니다.",
+    "emptyGarage": "저장된 차량이 없습니다.",
+    "emptyGarageDetail": "개발실에서 차량을 저장하거나 첫 서킷 테스트를 완료하세요.",
+    "goWorkshop": "개발실 열기",
+    "load": "불러오기",
+    "goTest": "테스트 준비",
+    "lap": "랩타임",
+    "topspeed": "최고 속도",
+    "fuel": "랩당 연료",
+    "cornerSpeed": "최저 속도",
+    "sector": "섹터 {number}",
+    "split": "섹터 기록",
+    "telemetry": "속도 텔레메트리",
+    "currentSpeed": "주행 속도",
+    "results": "테스트 결과",
+    "bestForTrack": "차고 최고 기록",
+    "track": "테스트 서킷",
+    "trackMap": "서킷 지도",
+    "speedChart": "거리별 속도 차트",
+    "trackLength": "길이",
+    "trackSurface": "노면",
+    "trackTarget": "해금 기준 랩",
+    "startFinish": "START / FINISH",
+    "run": "자동 주행 시작",
+    "running": "자동 주행 중",
+    "simulationError": "주행 기록을 계산하지 못했습니다. 구성을 확인하고 다시 시도하세요.",
+    "finishReplay": "결과 바로 보기",
+    "vehicleA": "차량 A",
+    "vehicleB": "비교 차량 B",
+    "noComparison": "단독 테스트",
+    "draft": "개발 중 · {name}",
+    "sameCar": "두 차량에 서로 다른 구성을 선택하세요.",
+    "noRun": "자동 주행을 시작하면 랩타임과 섹터 기록이 표시됩니다.",
+    "noRecord": "미측정",
+    "tied": "동일 기록",
+    "advantage": "{name} {delta}초 우세",
+    "research": "부품 연구",
+    "researchLevel": "라운드 {level}",
+    "researchDetail": "새 구성의 서킷 기록으로 다음 부품을 연구합니다.",
+    "newParts": "다음 라운드에서 사용 가능",
+    "knownSetup": "이 서킷에서 같은 구성의 연구를 이미 완료했습니다.",
+    "allUnlocked": "모든 부품 연구를 완료했습니다.",
+    "roundResult": "라운드 {level} 연구 완료",
+    "export": "오프라인 게임 내려받기",
+    "exportError": "게임 파일을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+    "credits": "CR",
+    "copyYear": "APEX WORKS",
+    "vs": "비교",
+    "quantity": "{count}대"
+  },
+  "rules": {
+    "budget": 1000000,
+    "persistenceKey": "apex-works-v1",
+    "version": 1,
+    "nameLimit": 28,
+    "noticeMilliseconds": 3600,
+    "exportName": "apex-works.html",
+    "unlocksPerRound": 2,
+    "researchGates": [0, 1, 4, 8],
+    "researchTickCount": 12,
+    "researchSlowCornerRatio": 0.36,
+    "researchAffinity": 3,
+    "replayScale": 8,
+    "replayMinimum": 8,
+    "replayMaximum": 21,
+    "sectorFractions": [0.33, 0.67, 1],
+    "seriesColors": ["#d4fa68", "#60c8f3"],
+    "showroom": {
+      "orbit": -0.81, "elevation": 0.27, "distance": 6.55, "focusHeight": 0.61,
+      "fieldOfView": 34, "panelSegments": 64, "crossSegments": 24, "wheelSegments": 72,
+      "exposure": 1.34, "reflection": "#303b48", "edge": "#a4cced"
+    },
+    "physics": {
+      "gravity": 9.80665, "airDensity": 1.204, "speedScale": 3.6, "rpmToRad": 0.104719755,
+      "wattsPerPS": 735.49875, "fuelDensity": 0.746, "fuelLoad": 18, "rotatingWheelFactor": 1.68,
+      "rollingResistance": 0.012, "thermalAir": 23, "initialTireTemp": 68, "initialBrakeTemp": 125,
+      "sampleMeters": 6, "trackSections": 48, "profilePasses": 4, "speedIterations": 13,
+      "maxSpeed": 126, "minSpeed": 4, "balanceCurve": 0.85, "weightSensitivity": 0.11,
+      "transferForCorner": 0.39, "gripSpeed": 24, "brakeProbeSpeed": 27.7777778,
+      "downforceProbeSpeed": 55.5555556, "referenceTireLoad": 3900, "tractionBias": 0.92,
+      "maxLongitudinal": 1.55, "maxGrade": 0.12, "tireHeatGain": 1.32, "tireCooling": 0.026,
+      "tireTempPenalty": 0.000085, "minTemperatureGrip": 0.76,
+      "brakeCoolingSpeed": 0.00065, "brakeCoolingIdle": 0.012,
+      "brakeFadeRange": 420, "maxBrakeFade": 0.43, "fuelIdle": 0.00026,
+      "shiftRecovery": 0.7, "curvatureFloor": 0.000025, "dragShare": 0.5,
+      "massDistribution": {
+        "gearbox":0.38, "intake":0.45, "exhaust":0.22, "steering":0.67, "brakes":0.57,
+        "hood":0.88, "frontBumper":0.98, "rearBumper":0.02, "frontFender":0.81, "rearFender":0.18,
+        "deck":0.19, "grille":0.99, "spoiler":0.01, "headlights":0.94, "taillights":0.04
+      },
+      "airflow": {"restriction":0.16,"oversize":0.12,"exhaustShare":0.86,"tireDrag":0.0007,"referenceWidth":550},
+      "chassis": {
+        "awdLoss":0.091,"referenceCompliance":0.67,"referenceStroke":0.50,"referenceDamping":0.73,
+        "roughPenalty":0.32,"unsprungPenalty":0.00135,"referenceUnsprung":125,
+        "stiffnessLoss":0.105,"dampingLoss":0.081,"rimSupportLimit":0.09,"rimSupportScale":0.018,
+        "widthReference":270,"widthPower":0.38,"shortCornerScale":83,"fastCornerSpeed":53,
+        "steeringRoughnessShare":0.4,"shiftBiasForAwd":0.26,"brakeFrontBias":0.62,"referenceRimRatio":27.7
+      },
+      "thermal": {"brakeEnergy":0.91,"powerHeat":0.0028,"utilizationHeat":1.27,"lightLoadFuel":0.39}
+    }
+  },
+  "defaultBuild": {
+    "name": "AX-01",
+    "parts": {
+      "engine": "v6", "gearbox": "dct7", "intake": "dual", "exhaust": "valve", "steering": "rack",
+      "suspension": "adaptive", "brakes": "iron", "tires": "sport", "wheels": "flow20"
+    },
+    "body": {
+      "platform": "strada", "hood": "sculpted", "frontBumper": "split", "rearBumper": "diffuser",
+      "frontFender": "swept", "rearFender": "haunch", "door": "channel", "deck": "glass",
+      "roof": "double", "grille": "slates", "spoiler": "duck", "skirt": "carbon",
+      "mirror": "blade", "headlights": "spear", "taillights": "ribbon"
+    },
+    "tuning": {"finalDrive": "balanced", "camber": "street", "pressure": "balanced"},
+    "paint": "solar"
+  },
+  "paints": [
+    {"id":"solar","name":"솔라 코퍼","color":"#ca4821","metalness":0.65,"roughness":0.24},
+    {"id":"acid","name":"애시드 라임","color":"#b8da29","metalness":0.49,"roughness":0.23},
+    {"id":"ice","name":"빙하 실버","color":"#b3c7d9","metalness":0.78,"roughness":0.23},
+    {"id":"signal","name":"시그널 레드","color":"#b9182a","metalness":0.49,"roughness":0.23},
+    {"id":"ocean","name":"오션 블루","color":"#2263ae","metalness":0.66,"roughness":0.23},
+    {"id":"onyx","name":"오닉스 블랙","color":"#22272f","metalness":0.66,"roughness":0.26},
+    {"id":"chalk","name":"초크 화이트","color":"#e4e7e5","metalness":0.36,"roughness":0.24}
+  ],
+  "parts": {
+    "engine": {
+      "label":"엔진","detail":"출력 곡선과 엔진 중량이 가속, 무게 배분 및 연료 사용량을 결정합니다.","icon":"engine",
+      "options":[
+        {"id":"v6","name":"3.5L V6 트윈터보","detail":"트윈터보 · 6기통","benefit":"넓은 중회전 토크","tradeoff":"고회전에서 토크 감소","price":158000,"level":0,"type":"V","cylinders":6,"liters":3.5,"mass":191,"idle":1050,"redline":7500,"bsfc":263,"load":0.96,"torque":[[1000,273],[2000,503],[3300,604],[4850,616],[6200,593],[7500,485]]},
+        {"id":"i6","name":"3.0L I6 터보","detail":"싱글 터보 · 직렬 6기통","benefit":"가벼운 패키지와 연비","tradeoff":"직선 후반 가속력","price":133000,"level":0,"type":"I","cylinders":6,"liters":3.0,"mass":181,"idle":950,"redline":7100,"bsfc":235,"load":0.85,"torque":[[950,261],[2000,493],[3150,580],[4600,574],[5800,536],[7100,448]]},
+        {"id":"v8","name":"4.2L V8 트윈터보","detail":"트윈터보 · 8기통","benefit":"직선 가속과 최고 출력","tradeoff":"중량 및 연료 소비 증가","price":241000,"level":0,"type":"V","cylinders":8,"liters":4.2,"mass":246,"idle":1150,"redline":8100,"bsfc":284,"load":1.15,"torque":[[1100,315],[2300,592],[3850,712],[5650,739],[7050,701],[8100,598]]},
+        {"id":"b4","name":"2.7L 플랫 4 터보","detail":"싱글 터보 · 수평대향 4기통","benefit":"낮은 무게중심과 가벼운 회두","tradeoff":"직선 최고 출력 제한","price":127000,"level":1,"research":"grip","type":"B","cylinders":4,"liters":2.7,"mass":159,"cg":-0.035,"idle":980,"redline":7300,"bsfc":244,"load":0.79,"torque":[[980,217],[2300,372],[3650,511],[4900,513],[6050,479],[7300,401]]},
+        {"id":"v10","name":"5.2L V10 자연흡기","detail":"자연흡기 · 10기통","benefit":"고회전에서 이어지는 가속","tradeoff":"낮은 회전수에서 약한 토크","price":272000,"level":1,"research":"speed","type":"V","cylinders":10,"liters":5.2,"mass":238,"idle":1200,"redline":9150,"bsfc":280,"load":1.16,"torque":[[1200,260],[2500,390],[4150,515],[5750,588],[7650,621],[9150,556]]},
+        {"id":"v12","name":"6.5L V12 자연흡기","detail":"자연흡기 · 12기통","benefit":"높은 회전 한계와 최고 출력","tradeoff":"무거운 엔진과 높은 연료 사용량","price":347000,"level":2,"research":"speed","type":"V","cylinders":12,"liters":6.5,"mass":288,"idle":1150,"redline":9550,"bsfc":305,"load":1.28,"torque":[[1150,335],[2700,477],[4400,598],[5900,686],[7700,752],[9550,664]]},
+        {"id":"v6r","name":"3.2L V6 레이스","detail":"트윈터보 · 경량 6기통","benefit":"경량 블록과 빠른 회전 상승","tradeoff":"좁은 출력 구간과 비용","price":285000,"level":3,"research":"balance","type":"V","cylinders":6,"liters":3.2,"mass":173,"idle":1380,"redline":8650,"bsfc":275,"load":1.12,"torque":[[1350,198],[2650,357],[4300,610],[6050,711],[7400,683],[8650,552]]}
+      ]
+    },
+    "gearbox": {
+      "label":"변속기","detail":"기어 간격, 최종감속비와 변속 시간이 엔진의 유효 출력 구간을 바꿉니다.","icon":"gearbox",
+      "options":[
+        {"id":"dct7","name":"7단 듀얼 클러치","detail":"7단 · DCT","benefit":"높은 전달 효율과 빠른 변속","tradeoff":"수동보다 무거운 변속기","price":70000,"level":0,"mass":85,"ratios":[3.06,2.20,1.68,1.33,1.11,0.91,0.76],"final":3.91,"efficiency":0.91,"shift":0.095},
+        {"id":"manual6","name":"6단 수동","detail":"6단 · 수동","benefit":"경량화와 낮은 비용","tradeoff":"변속 중 구동력 손실","price":48000,"level":0,"mass":67,"ratios":[3.17,2.15,1.63,1.28,1.01,0.80],"final":3.81,"efficiency":0.92,"shift":0.31},
+        {"id":"auto8","name":"8단 토크컨버터","detail":"8단 · 자동","benefit":"촘촘한 저단 기어비","tradeoff":"구동 손실과 무게","price":59000,"level":0,"mass":98,"ratios":[4.13,2.96,2.26,1.72,1.33,1.09,0.88,0.67],"final":3.48,"efficiency":0.86,"shift":0.16},
+        {"id":"seq6","name":"6단 시퀀셜","detail":"6단 · 도그 클러치","benefit":"짧은 변속과 촘촘한 고단","tradeoff":"짧은 최종 기어와 비용","price":118000,"level":1,"research":"grip","mass":70,"ratios":[2.89,2.15,1.74,1.42,1.19,1.01],"final":4.15,"efficiency":0.925,"shift":0.061},
+        {"id":"dct8","name":"8단 경량 DCT","detail":"8단 · DCT","benefit":"고속 기어를 유지하는 좁은 단 간격","tradeoff":"높은 비용과 잦은 변속","price":134000,"level":2,"research":"speed","mass":82,"ratios":[3.40,2.52,1.96,1.56,1.29,1.08,0.91,0.76],"final":3.84,"efficiency":0.925,"shift":0.073}
+      ]
+    },
+    "intake": {
+      "label":"흡기","detail":"엔진 크기와 흡기 용량을 맞춰 회전수별 토크를 조율합니다.","icon":"intake",
+      "options":[
+        {"id":"dual","name":"듀얼 콜드 에어","detail":"중유량 · 듀얼 덕트","benefit":"폭넓은 엔진 호환성","tradeoff":"고회전 유량이 제한적","price":17000,"level":0,"mass":8,"flow":1.01,"low":0.011,"high":0.017},
+        {"id":"velocity","name":"롱 러너","detail":"저유량 · 긴 러너","benefit":"저·중회전 토크","tradeoff":"큰 엔진의 고회전 흡기 제한","price":13000,"level":0,"mass":10,"flow":0.84,"low":0.049,"high":-0.025},
+        {"id":"ram","name":"숏 러너 램에어","detail":"고유량 · 짧은 러너","benefit":"고회전 충전 효율","tradeoff":"회전이 낮을 때 응답 저하","price":30000,"level":0,"mass":7,"flow":1.17,"low":-0.038,"high":0.050},
+        {"id":"variable","name":"가변 러너 플레넘","detail":"가변 길이 · 중고유량","benefit":"회전수에 따른 러너 전환","tradeoff":"비용과 가변 기구의 무게","price":46500,"level":1,"research":"balance","mass":13,"flow":1.11,"low":0.037,"high":0.040},
+        {"id":"carbon","name":"카본 에어박스","detail":"대유량 · 카본","benefit":"큰 엔진의 고회전 유량","tradeoff":"작은 엔진의 저회전 토크","price":56500,"level":2,"research":"speed","mass":5,"flow":1.29,"low":-0.054,"high":0.063}
+      ]
+    },
+    "exhaust": {
+      "label":"배기","detail":"배압과 관의 크기가 저회전과 고회전 토크에 서로 다른 영향을 줍니다.","icon":"exhaust",
+      "options":[
+        {"id":"valve","name":"가변 밸브 배기","detail":"듀얼 출구 · 스테인리스","benefit":"중고회전 밸런스","tradeoff":"밸브 기구의 중량","price":23000,"level":0,"mass":24,"flow":1.00,"low":0.020,"high":0.021},
+        {"id":"tour","name":"투어링 배기","detail":"좁은 관경 · 스테인리스","benefit":"저회전 토크와 낮은 비용","tradeoff":"고회전 배압 상승","price":15000,"level":0,"mass":27,"flow":0.86,"low":0.035,"high":-0.026},
+        {"id":"cross","name":"크로스파이프 배기","detail":"큰 관경 · 크로스오버","benefit":"대배기량의 고회전 배출","tradeoff":"저회전 토크 저하","price":35500,"level":0,"mass":23,"flow":1.18,"low":-0.022,"high":0.042},
+        {"id":"titanium","name":"티타늄 이퀄렝스","detail":"등장관 · 티타늄","benefit":"낮은 중량과 고회전 유량","tradeoff":"작은 엔진의 저회전 응답","price":57000,"level":1,"research":"speed","mass":13,"flow":1.24,"low":-0.017,"high":0.051},
+        {"id":"stepped","name":"스텝드 헤더","detail":"계단형 관경 · 인코넬","benefit":"중회전 영역의 배기 효율","tradeoff":"높은 비용과 대형 엔진 유량 제한","price":66000,"level":2,"research":"balance","mass":16,"flow":1.04,"low":0.047,"high":0.018}
+      ]
+    },
+    "steering": {
+      "label":"조향","detail":"조향 응답과 고속 안정성은 연속 코너와 거친 노면에서 각각 중요합니다.","icon":"steering",
+      "options":[
+        {"id":"rack","name":"스포츠 랙","detail":"14.4 : 1 · 전동 보조","benefit":"회두와 안정성 균형","tradeoff":"타이트 코너에서 평균 응답","price":18000,"level":0,"mass":15,"response":0.021,"stability":0.026},
+        {"id":"quick","name":"퀵 랙","detail":"12.3 : 1 · 유압 보조","benefit":"연속 저속 코너 응답","tradeoff":"거친 노면과 고속 안정성","price":27000,"level":0,"mass":13,"response":0.067,"stability":-0.025},
+        {"id":"tour","name":"프로그레시브 랙","detail":"16.0 : 1 · 전동 보조","benefit":"빠른 코너에서 안정적","tradeoff":"헤어핀 진입 응답","price":15000,"level":0,"mass":16,"response":-0.035,"stability":0.074},
+        {"id":"rear","name":"후륜 동시 조향","detail":"가변 랙 · 후륜 액추에이터","benefit":"저속 회두와 고속 안정성","tradeoff":"높은 비용과 후륜 중량","price":49000,"level":1,"research":"grip","mass":35,"response":0.075,"stability":0.069},
+        {"id":"linear","name":"경량 리니어 랙","detail":"13.5 : 1 · 마그네슘","benefit":"경량 조향과 정확한 입력","tradeoff":"거친 노면에서 평균 안정성","price":43000,"level":2,"research":"balance","mass":9,"response":0.049,"stability":0.018}
+      ]
+    },
+    "suspension": {
+      "label":"서스펜션","detail":"스프링과 감쇠력이 평탄한 코스의 자세와 요철 위의 접지를 바꿉니다.","icon":"suspension",
+      "options":[
+        {"id":"adaptive","name":"어댑티브 댐퍼","detail":"중간 강성 · 전자 감쇠","benefit":"다양한 노면에서 균형","tradeoff":"높은 코너 하중에서 평균 지지력","price":46000,"level":0,"mass":49,"cg":0,"stiffness":0.53,"damping":0.65,"support":0.017},
+        {"id":"comfort","name":"롱 트래블 스포츠","detail":"낮은 강성 · 긴 스트로크","benefit":"요철에서 타이어 접지 유지","tradeoff":"빠른 연속 코너에서 롤 증가","price":34500,"level":0,"mass":45,"cg":0.025,"stiffness":0.32,"damping":0.67,"support":-0.015},
+        {"id":"coil","name":"트랙 코일오버","detail":"높은 강성 · 고정 감쇠","benefit":"평탄한 트랙에서 차체 지지","tradeoff":"요철에서 접지 감소","price":62000,"level":0,"mass":43,"cg":-0.025,"stiffness":0.86,"damping":0.54,"support":0.061},
+        {"id":"remote","name":"리모트 리저버","detail":"중고강성 · 분리형 감쇠","benefit":"요철을 흡수하며 자세 유지","tradeoff":"비용과 리저버 중량","price":89000,"level":1,"research":"grip","mass":53,"cg":-0.014,"stiffness":0.64,"damping":0.87,"support":0.044},
+        {"id":"active","name":"액티브 롤 제어","detail":"가변 강성 · 유압 액추에이터","benefit":"빠른 코너에서 롤 억제","tradeoff":"무겁고 비용이 높음","price":116000,"level":2,"research":"balance","mass":66,"cg":-0.027,"stiffness":0.72,"damping":0.86,"support":0.072}
+      ]
+    },
+    "brakes": {
+      "label":"브레이크","detail":"제동 토크뿐 아니라 연속 급제동에 따른 발열과 페이드도 기록에 반영합니다.","icon":"brakes",
+      "options":[
+        {"id":"iron","name":"벤틸레이티드 스틸","detail":"380 mm · 스틸","benefit":"냉간 제동과 가격","tradeoff":"열이 쌓이면 제동력 감소","price":36000,"level":0,"mass":41,"force":16700,"capacity":24000,"cooling":0.90,"fade":430,"minWheel":19},
+        {"id":"sport","name":"투피스 스틸","detail":"395 mm · 플로팅 스틸","benefit":"냉각과 제동 토크","tradeoff":"대형 로터의 회전 질량","price":54500,"level":0,"mass":43,"force":19400,"capacity":28500,"cooling":1.12,"fade":515,"minWheel":19},
+        {"id":"endur","name":"엔듀런스 스틸","detail":"400 mm · 고열용량","benefit":"연속 제동 시 열용량","tradeoff":"높은 비현가 중량","price":62500,"level":0,"mass":51,"force":21400,"capacity":34500,"cooling":1.12,"fade":595,"minWheel":20},
+        {"id":"ceramic","name":"카본 세라믹","detail":"410 mm · 카본 세라믹","benefit":"열 내구성과 가벼운 로터","tradeoff":"높은 비용과 큰 휠 필요","price":112000,"level":1,"research":"speed","mass":29,"force":22600,"capacity":30100,"cooling":1.26,"fade":740,"minWheel":20},
+        {"id":"compact","name":"컴팩트 세라믹","detail":"380 mm · 카본 세라믹","benefit":"19인치 휠 장착과 경량화","tradeoff":"큰 로터보다 낮은 제동 토크","price":101000,"level":2,"research":"grip","mass":26,"force":18800,"capacity":26800,"cooling":1.18,"fade":680,"minWheel":19}
+      ]
+    },
+    "tires": {
+      "label":"타이어","detail":"컴파운드, 폭, 작동 온도와 휠 조합이 앞뒤 접지를 결정합니다.","icon":"tires",
+      "options":[
+        {"id":"sport","name":"로드 스포츠","detail":"255 / 295 · 스포츠","benefit":"폭넓은 작동 온도와 낮은 저항","tradeoff":"최대 횡접지력이 낮음","price":30000,"level":0,"mass":46,"mu":1.08,"front":255,"rear":295,"optimum":67,"heating":0.91,"rolling":0.94,"radius":0.339,"compliance":0.72},
+        {"id":"semi","name":"트랙 세미슬릭","detail":"265 / 305 · 세미슬릭","benefit":"온도가 오르면 높은 접지","tradeoff":"구름 저항과 냉간 접지","price":58500,"level":0,"mass":49,"mu":1.27,"front":265,"rear":305,"optimum":84,"heating":1.14,"rolling":1.17,"radius":0.343,"compliance":0.57},
+        {"id":"narrow","name":"라이트웨이트 스포츠","detail":"245 / 285 · 스포츠","benefit":"낮은 구름 저항과 회전 중량","tradeoff":"높은 토크를 받는 후륜 접지","price":25500,"level":0,"mass":41,"mu":1.105,"front":245,"rear":285,"optimum":61,"heating":0.93,"rolling":0.84,"radius":0.332,"compliance":0.79},
+        {"id":"wide","name":"와이드 트랙","detail":"285 / 325 · 세미슬릭","benefit":"하중을 분산하는 넓은 접지면","tradeoff":"넓은 휠 필요, 무게와 공기저항","price":79000,"level":1,"research":"grip","mass":57,"mu":1.30,"front":285,"rear":325,"optimum":88,"heating":1.16,"rolling":1.28,"radius":0.348,"compliance":0.54},
+        {"id":"sprint","name":"스프린트 컵","detail":"275 / 315 · 컵","benefit":"적정 온도에서 가장 높은 접지","tradeoff":"온도 변화에 민감하고 저항 증가","price":89500,"level":2,"research":"balance","mass":50,"mu":1.39,"front":275,"rear":315,"optimum":101,"heating":1.25,"rolling":1.38,"radius":0.342,"compliance":0.47}
+      ]
+    },
+    "wheels": {
+      "label":"휠","detail":"직경, 폭과 회전 관성은 브레이크 장착, 타이어 지지와 가속에 관여합니다.","icon":"wheels",
+      "options":[
+        {"id":"flow20","name":"20인치 플로우폼","detail":"20인치 · 9.5J / 11J","benefit":"브레이크 호환성과 가격 균형","tradeoff":"단조보다 무거운 림","price":22000,"level":0,"mass":43,"diameter":20,"front":9.5,"rear":11,"inertia":1,"aero":0,"spokes":10,"style":"mesh"},
+        {"id":"forged19","name":"19인치 단조","detail":"19인치 · 9J / 10.5J","benefit":"회전 질량과 요철 대응 개선","tradeoff":"대형 브레이크와 광폭 타이어 제약","price":39500,"level":0,"mass":34,"diameter":19,"front":9,"rear":10.5,"inertia":0.88,"aero":-0.007,"spokes":5,"style":"split"},
+        {"id":"wide21","name":"21인치 와이드","detail":"21인치 · 10.5J / 12J","benefit":"광폭 타이어의 사이드월 지지","tradeoff":"회전 관성과 요철 민감도 증가","price":48000,"level":0,"mass":48,"diameter":21,"front":10.5,"rear":12,"inertia":1.12,"aero":0.020,"spokes":7,"style":"turbine"},
+        {"id":"mag20","name":"20인치 마그네슘","detail":"20인치 · 10.5J / 12J","benefit":"광폭 타이어 지지와 낮은 관성","tradeoff":"높은 비용과 넓은 림의 저항","price":81000,"level":1,"research":"balance","mass":33,"diameter":20,"front":10.5,"rear":12,"inertia":0.93,"aero":0.016,"spokes":6,"style":"split"},
+        {"id":"aero20","name":"20인치 에어로 단조","detail":"20인치 · 9.5J / 11J","benefit":"고속 휠 저항과 회전 질량 감소","tradeoff":"넓은 타이어 지지가 제한적","price":69000,"level":2,"research":"speed","mass":36,"diameter":20,"front":9.5,"rear":11,"inertia":0.91,"aero":-0.024,"spokes":8,"style":"aero"}
+      ]
+    }
+  },
+  "body": {
+    "platform": {
+      "label":"차체 플랫폼","detail":"도로 주행용 스포츠카의 비율, 엔진 위치, 구동과 하중 배분이 달라집니다.","icon":"platform",
+      "options":[
+        {"id":"strada","name":"스트라다 MR","detail":"미드십 · 후륜 구동","benefit":"코너 탈출의 후륜 하중","tradeoff":"느린 코너에서 앞축 하중 부족","price":247000,"level":0,"mass":892,"front":0.445,"engineFront":0.32,"cg":0.467,"wheelbase":2.66,"width":1.99,"height":1.12,"length":4.52,"cabin":0.22,"cabinLength":2.20,"cabinWidth":0.68,"hoodHeight":0.59,"tailHeight":0.78,"drag":0.585,"dfFront":0.030,"dfRear":0.051,"trackWidth":1.66,"awd":0},
+        {"id":"veloce","name":"벨로체 GT","detail":"프런트 미드십 · 후륜 구동","benefit":"앞축 접지와 고속 안정성","tradeoff":"출발과 저속 탈출에서 후륜 하중 부족","price":218000,"level":0,"mass":922,"front":0.516,"engineFront":0.71,"cg":0.494,"wheelbase":2.78,"width":1.93,"height":1.25,"length":4.62,"cabin":-0.42,"cabinLength":2.28,"cabinWidth":0.71,"hoodHeight":0.69,"tailHeight":0.78,"drag":0.625,"dfFront":0.044,"dfRear":0.037,"trackWidth":1.61,"awd":0},
+        {"id":"corsa","name":"코르사 AWD","detail":"미드십 · 사륜 구동","benefit":"고출력 저속 탈출과 구동 접지","tradeoff":"구동계 중량과 기계 손실","price":296000,"level":0,"mass":958,"front":0.467,"engineFront":0.35,"cg":0.481,"wheelbase":2.74,"width":2.07,"height":1.14,"length":4.61,"cabin":0.31,"cabinLength":2.32,"cabinWidth":0.70,"hoodHeight":0.60,"tailHeight":0.77,"drag":0.619,"dfFront":0.046,"dfRear":0.066,"trackWidth":1.72,"awd":0.42},
+        {"id":"leggera","name":"레제라 스파이더","detail":"미드십 · 경량 후륜 구동","benefit":"짧은 휠베이스와 낮은 중량","tradeoff":"고속 직진과 차체 공력","price":263000,"level":0,"mass":843,"front":0.448,"engineFront":0.32,"cg":0.460,"wheelbase":2.52,"width":1.91,"height":1.09,"length":4.25,"cabin":0.16,"cabinLength":2.05,"cabinWidth":0.65,"hoodHeight":0.57,"tailHeight":0.72,"drag":0.652,"dfFront":0.025,"dfRear":0.042,"trackWidth":1.59,"awd":0}
+      ]
+    },
+    "hood": {
+      "label":"후드","detail":"노즈의 형상과 냉각 배출구를 바꿉니다.","icon":"hood",
+      "options":[
+        {"id":"sculpted","name":"스컬프티드 후드","detail":"중앙 스파인","price":5900,"level":0,"profile":1,"mass":8,"drag":0.002},
+        {"id":"smooth","name":"클린 후드","detail":"매끄러운 패널","price":4300,"level":0,"profile":0,"mass":9,"drag":-0.010},
+        {"id":"vent","name":"트윈 벤트 후드","detail":"듀얼 열 배출구","price":9500,"level":0,"profile":2,"mass":7,"drag":0.012,"dfFront":0.022,"cooling":0.04},
+        {"id":"extractor","name":"카본 엑스트랙터","detail":"센터 덕트 카본","price":19500,"level":1,"research":"grip","profile":3,"mass":4,"drag":0.017,"dfFront":0.041,"cooling":0.065}
+      ]
+    },
+    "frontBumper": {
+      "label":"앞 범퍼","detail":"스플리터의 면적과 범퍼 흡입구가 앞축 다운포스와 냉각을 바꿉니다.","icon":"bumper",
+      "options":[
+        {"id":"split","name":"스트라다 스플리터","detail":"듀얼 사이드 인테이크","price":7700,"level":0,"profile":1,"mass":11,"drag":0.014,"dfFront":0.032,"cooling":0.035},
+        {"id":"tour","name":"GT 클린 범퍼","detail":"라운드 인테이크","price":5000,"level":0,"profile":0,"mass":10,"drag":-0.014,"dfFront":0.012},
+        {"id":"blade","name":"트랙 블레이드","detail":"와이드 스플리터 · 카나드","price":15200,"level":0,"profile":2,"mass":14,"drag":0.044,"dfFront":0.083,"cooling":0.055},
+        {"id":"flo","name":"듀얼 에어 커튼","detail":"깊은 이중 공기 통로","price":22100,"level":2,"research":"balance","profile":3,"mass":12,"drag":0.010,"dfFront":0.069,"cooling":0.075}
+      ]
+    },
+    "rearBumper": {
+      "label":"뒤 범퍼","detail":"디퓨저와 배기구를 포함한 후면 하단 형상입니다.","icon":"bumper",
+      "options":[
+        {"id":"diffuser","name":"3핀 디퓨저","detail":"사이드 쿼드 배기","price":7400,"level":0,"profile":1,"mass":12,"drag":0.009,"dfRear":0.049},
+        {"id":"smooth","name":"GT 리어 밸런스","detail":"라운드 듀얼 배기","price":5100,"level":0,"profile":0,"mass":11,"drag":-0.015,"dfRear":0.016},
+        {"id":"ramp","name":"하이 램프 디퓨저","detail":"5핀 · 센터 배기","price":15100,"level":0,"profile":2,"mass":14,"drag":0.024,"dfRear":0.094},
+        {"id":"tunnel","name":"듀얼 벤추리","detail":"분리형 언더플로어","price":22900,"level":2,"research":"grip","profile":3,"mass":13,"drag":0.016,"dfRear":0.115}
+      ]
+    },
+    "frontFender": {
+      "label":"앞 펜더","detail":"앞 휠 주변의 볼륨과 휠하우스 배출구를 바꿉니다.","icon":"fender",
+      "options":[
+        {"id":"swept","name":"스웹트 아치","detail":"곡면 플레어","price":5200,"level":0,"profile":1,"mass":5,"drag":0.004},
+        {"id":"flush","name":"플러시 아치","detail":"밀착 휠아치","price":4200,"level":0,"profile":0,"mass":4,"drag":-0.009},
+        {"id":"wide","name":"와이드 루버","detail":"상단 배출 루버","price":11900,"level":0,"profile":2,"mass":7,"drag":0.014,"dfFront":0.019,"cooling":0.046},
+        {"id":"twin","name":"트윈 스캐럽","detail":"분할 배출구 카본","price":16900,"level":1,"research":"grip","profile":3,"mass":5,"drag":0.009,"dfFront":0.026,"cooling":0.055}
+      ]
+    },
+    "rearFender": {
+      "label":"뒤 펜더","detail":"뒤 휠 아치와 숄더를 바꿔 차체 폭과 흐름을 조율합니다.","icon":"fender",
+      "options":[
+        {"id":"haunch","name":"볼륨 숄더","detail":"고곡률 리어 숄더","price":5600,"level":0,"profile":1,"mass":6,"drag":0.005},
+        {"id":"flush","name":"테이퍼드 숄더","detail":"슬림 테일 테이퍼","price":4400,"level":0,"profile":0,"mass":5,"drag":-0.010},
+        {"id":"flare","name":"와이드 플레어","detail":"박스형 휠아치","price":11500,"level":0,"profile":2,"mass":8,"drag":0.017,"dfRear":0.017},
+        {"id":"channel","name":"에어 채널 숄더","detail":"상단 에어 브리지","price":17500,"level":2,"research":"speed","profile":3,"mass":6,"drag":0.003,"dfRear":0.030}
+      ]
+    },
+    "door": {
+      "label":"도어","detail":"측면 단면과 측면 냉각 덕트를 변경합니다.","icon":"door",
+      "options":[
+        {"id":"channel","name":"사이드 채널 도어","detail":"리어 덕트 · 컨투어 라인","price":8700,"level":0,"profile":1,"mass":27,"drag":0.006},
+        {"id":"clean","name":"클린 GT 도어","detail":"플러시 핸들","price":6600,"level":0,"profile":0,"mass":29,"drag":-0.012},
+        {"id":"scoop","name":"딥 스쿱 도어","detail":"깊은 냉각 흡입구","price":12800,"level":0,"profile":2,"mass":25,"drag":0.020,"cooling":0.060},
+        {"id":"blade","name":"카본 블레이드 도어","detail":"카본 사이드 블레이드","price":20200,"level":2,"research":"balance","profile":3,"mass":19,"drag":0.008,"dfRear":0.011,"cooling":0.035}
+      ]
+    },
+    "deck": {
+      "label":"리드 · 테일게이트","detail":"뒤 유리와 엔진 덮개 또는 트렁크 리드를 바꿉니다.","icon":"deck",
+      "options":[
+        {"id":"glass","name":"글라스 엔진 리드","detail":"유리 패널 · 냉각 리브","price":6100,"level":0,"profile":1,"mass":12,"drag":0.004},
+        {"id":"fast","name":"패스트백 리드","detail":"연속 후면 실루엣","price":5000,"level":0,"profile":0,"mass":11,"drag":-0.015},
+        {"id":"louver","name":"루버 엔진 커버","detail":"가로 배출 루버","price":10100,"level":0,"profile":2,"mass":9,"drag":0.011,"cooling":0.035},
+        {"id":"carbon","name":"카본 테일게이트","detail":"스파인 · 카본 덮개","price":15800,"level":1,"research":"balance","profile":3,"mass":5,"drag":-0.004,"dfRear":0.014}
+      ]
+    },
+    "roof": {
+      "label":"루프","detail":"루프의 실루엣, 재질, 중량이 바뀝니다.","icon":"roof",
+      "options":[
+        {"id":"double","name":"더블 버블 루프","detail":"바디 컬러 · 이중 곡면","price":6200,"level":0,"profile":1,"mass":15,"drag":-0.004},
+        {"id":"curve","name":"커브드 GT 루프","detail":"완만한 패스트백","price":5000,"level":0,"profile":0,"mass":16,"drag":-0.012},
+        {"id":"glass","name":"파노라마 루프","detail":"다크 글라스 캔틸레버","price":9200,"level":0,"profile":2,"mass":21,"cg":0.008,"drag":-0.008},
+        {"id":"carbon","name":"카본 센터 스파인","detail":"경량 카본 · 센터 덕트","price":23600,"level":1,"research":"speed","profile":3,"mass":8,"cg":-0.010,"drag":0.006}
+      ]
+    },
+    "grille": {
+      "label":"그릴","detail":"공기 흐름과 냉각 덕트의 개구율이 달라집니다.","icon":"grille",
+      "options":[
+        {"id":"slates","name":"호리존탈 슬랫","detail":"가로 핀 · 새틴 블랙","price":4100,"level":0,"profile":1,"mass":3,"drag":0.004,"cooling":0.049},
+        {"id":"mesh","name":"다크 메쉬","detail":"오픈 메쉬 · 냉각 우선","price":3500,"level":0,"profile":0,"mass":2,"drag":0.015,"cooling":0.069},
+        {"id":"fins","name":"버티컬 핀","detail":"세로 핀 · 좁은 개구","price":7200,"level":0,"profile":2,"mass":4,"drag":-0.007,"cooling":0.025},
+        {"id":"shutter","name":"가변 에어 셔터","detail":"분할 셔터","price":14300,"level":2,"research":"balance","profile":3,"mass":6,"drag":-0.019,"cooling":0.054}
+      ]
+    },
+    "spoiler": {
+      "label":"스포일러","detail":"뒤축 다운포스와 항력 증가를 서킷 속도에 맞춰 조율합니다.","icon":"spoiler",
+      "options":[
+        {"id":"duck","name":"덕테일 립","detail":"일체형 · 저항 최소화","price":5900,"level":0,"profile":1,"mass":3,"drag":0.014,"dfRear":0.077},
+        {"id":"flush","name":"플러시 테일","detail":"평평한 뒤끝","price":2800,"level":0,"profile":0,"mass":1,"drag":-0.014,"dfRear":0.012},
+        {"id":"gt","name":"GT 브리지 윙","detail":"낮은 브리지 · 중간 다운포스","price":17100,"level":0,"profile":2,"mass":8,"drag":0.082,"dfRear":0.221},
+        {"id":"swan","name":"스완넥 윙","detail":"높은 가변형 윙 · 카본","price":30300,"level":1,"research":"grip","profile":3,"mass":10,"drag":0.144,"dfRear":0.350}
+      ]
+    },
+    "skirt": {
+      "label":"사이드 스커트","detail":"차체 옆 하단에서 공기 유입과 언더바디 흐름을 바꿉니다.","icon":"skirt",
+      "options":[
+        {"id":"carbon","name":"카본 사이드 실","detail":"직선 실 · 카본","price":5500,"level":0,"profile":1,"mass":4,"drag":0.002,"dfFront":0.012,"dfRear":0.016},
+        {"id":"paint","name":"바디 컬러 실","detail":"부드러운 롤오버","price":4100,"level":0,"profile":0,"mass":5,"drag":-0.005},
+        {"id":"blade","name":"에어 블레이드 실","detail":"돌출 블레이드","price":11300,"level":0,"profile":2,"mass":6,"drag":0.014,"dfFront":0.018,"dfRear":0.038},
+        {"id":"ramp","name":"이중 모서리 베인","detail":"트랙용 언더컷","price":16300,"level":2,"research":"grip","profile":3,"mass":6,"drag":0.015,"dfFront":0.028,"dfRear":0.051}
+      ]
+    },
+    "mirror": {
+      "label":"사이드미러","detail":"거울 위치와 단면을 선택합니다.","icon":"mirror",
+      "options":[
+        {"id":"blade","name":"플로팅 블레이드","detail":"얇은 카본 스탠드","price":4300,"level":0,"profile":1,"mass":3,"drag":0.014},
+        {"id":"round","name":"GT 오벌 미러","detail":"유선형 오벌","price":3400,"level":0,"profile":0,"mass":4,"drag":0.019},
+        {"id":"angular","name":"앵귤러 미러","detail":"쐐기형 하우징","price":6200,"level":0,"profile":2,"mass":3,"drag":0.011},
+        {"id":"camera","name":"에어로 카메라 미러","detail":"카메라 포드","price":12300,"level":1,"research":"speed","profile":3,"mass":2,"drag":0.001}
+      ]
+    },
+    "headlights": {
+      "label":"헤드램프","detail":"렌즈의 실루엣과 주간주행등 서명을 바꿉니다.","icon":"headlights",
+      "options":[
+        {"id":"spear","name":"스피어 LED","detail":"꺾인 듀얼 블레이드","price":8700,"level":0,"profile":1,"mass":7},
+        {"id":"round","name":"타원 프로젝트","detail":"GT 오벌 · 듀얼 프로젝터","price":6900,"level":0,"profile":0,"mass":8},
+        {"id":"strip","name":"슬림 매트릭스","detail":"가로 슬릿 · 매트릭스","price":12400,"level":0,"profile":2,"mass":6},
+        {"id":"quad","name":"쿼드 픽셀 LED","detail":"4셀 픽셀 · 스텝형","price":16500,"level":1,"research":"balance","profile":3,"mass":7}
+      ]
+    },
+    "taillights": {
+      "label":"테일램프","detail":"리어 라이트 하우징과 점등 형상을 변경합니다.","icon":"taillights",
+      "options":[
+        {"id":"ribbon","name":"리본 LED","detail":"연결형 리어 라이트 바","price":6300,"level":0,"profile":1,"mass":5},
+        {"id":"round","name":"트윈 링","detail":"독립형 원형 라이트","price":5100,"level":0,"profile":0,"mass":6},
+        {"id":"claw","name":"듀얼 클로 LED","detail":"양쪽 이중 곡선","price":9600,"level":0,"profile":2,"mass":5},
+        {"id":"grid","name":"리어 픽셀 그리드","detail":"분할 픽셀 라이트","price":11100,"level":1,"research":"balance","profile":3,"mass":5}
+      ]
+    }
+  },
+  "tuning": {
+    "finalDrive": {
+      "label":"최종감속비","detail":"짧은 비는 출력을 일찍 쓰고, 긴 비는 최고 속도 여유를 확보합니다.","icon":"gearbox",
+      "options":[
+        {"id":"long","name":"롱 기어","detail":"고속 서킷","benefit":"최고 속도와 변속 횟수","tradeoff":"저속 가속","price":0,"level":0,"factor":0.927},
+        {"id":"balanced","name":"기본 기어","detail":"균형 세팅","benefit":"속도 범위 균형","tradeoff":"특화 세팅보다 이점이 작음","price":0,"level":0,"factor":1},
+        {"id":"short","name":"숏 기어","detail":"테크니컬 서킷","benefit":"저속 탈출과 촘촘한 변속점","tradeoff":"직선에서 최고 속도 한계","price":0,"level":0,"factor":1.085}
+      ]
+    },
+    "camber": {
+      "label":"캠버","detail":"음의 캠버가 코너 접지를 보태는 대신 직선의 접촉 면적을 줄입니다.","icon":"suspension",
+      "options":[
+        {"id":"street","name":"스트리트","detail":"−1.3° / −1.0°","benefit":"직선 제동과 타이어 온도 안정","tradeoff":"고하중 코너 접지","price":0,"level":0,"lateral":0,"longitudinal":0,"heat":0},
+        {"id":"sport","name":"스포츠","detail":"−2.1° / −1.6°","benefit":"코너 접지와 제동 균형","tradeoff":"조금 좁아지는 직선 접촉면","price":0,"level":0,"lateral":0.035,"longitudinal":-0.028,"heat":0.07},
+        {"id":"track","name":"트랙","detail":"−3.0° / −2.2°","benefit":"고하중 코너 접지","tradeoff":"직선 제동 및 온도 관리","price":0,"level":0,"lateral":0.068,"longitudinal":-0.066,"heat":0.15}
+      ]
+    },
+    "pressure": {
+      "label":"타이어 압력","detail":"압력으로 노면 적응, 발열과 구름 저항을 조율합니다.","icon":"tires",
+      "options":[
+        {"id":"soft","name":"낮은 압력","detail":"1.86 / 1.92 bar","benefit":"요철 접지와 빠른 가열","tradeoff":"열이 오르면 접지 저하","price":0,"level":0,"compliance":0.13,"heat":0.18,"rolling":0.10},
+        {"id":"balanced","name":"중간 압력","detail":"2.05 / 2.12 bar","benefit":"폭넓은 작동 조건","tradeoff":"특화 세팅보다 이점이 작음","price":0,"level":0,"compliance":0,"heat":0,"rolling":0},
+        {"id":"firm","name":"높은 압력","detail":"2.27 / 2.34 bar","benefit":"낮은 구름 저항과 열 상승 억제","tradeoff":"거친 노면의 접지 감소","price":0,"level":0,"compliance":-0.14,"heat":-0.14,"rolling":-0.085}
+      ]
+    }
+  },
+  "compatibility": {
+    "rotor": "{part}에는 {size}인치 이상 휠이 필요합니다.",
+    "tire": "{part}에는 더 넓은 휠이 필요합니다.",
+    "tireRimScale": 28.8
+  },
+  "tracks": [
+    {
+      "id":"arc","name":"아크 인터내셔널","type":"밸런스","surface":"고른 아스팔트",
+      "detail":"긴 피트 직선과 중속 연속 코너. 최고 출력, 제동과 앞뒤 다운포스를 함께 검증하기 좋습니다.",
+      "research":"balance","target":98.1,"grip":1.01,"roughness":0.26,"ambient":24,
+      "points":[[90,0,0],[495,8,1],[815,50,4],[950,210,9],[867,365,14],[697,342,13],[614,233,8],[483,224,8],[395,373,12],[254,428,13],[150,302,5],[7,297,-1],[-139,205,-2],[-144,82,-1],[-42,-1,0]]
+    },
+    {
+      "id":"orbit","name":"오르빗 스피드웨이","type":"고속","surface":"매끄러운 아스팔트",
+      "detail":"두 개의 긴 직선과 큰 반경의 스위퍼. 출력 곡선, 긴 기어비와 공기 저항이 기록에 크게 작용합니다.",
+      "research":"speed","target":101.4,"grip":1.025,"roughness":0.12,"ambient":29,
+      "points":[[100,0,0],[610,2,0],[1140,48,3],[1310,176,6],[1330,368,9],[1155,552,10],[858,587,7],[605,524,3],[375,584,1],[104,566,-1],[-177,470,-3],[-310,289,-2],[-280,110,-1],[-109,9,0]]
+    },
+    {
+      "id":"sierra","name":"시에라 고개","type":"테크니컬","surface":"요철과 고저차",
+      "detail":"헤어핀, 고저차와 짧은 가속 구간. 바퀴의 접지와 구동, 브레이크 온도 관리가 중요합니다.",
+      "research":"grip","target":107.2,"grip":0.985,"roughness":0.67,"ambient":19,
+      "points":[[75,0,0],[393,0,17],[534,38,28],[557,143,41],[464,189,44],[305,141,38],[224,221,53],[295,324,64],[452,335,71],[526,439,79],[439,545,69],[257,478,48],[161,548,42],[9,567,32],[-40,493,25],[17,384,9],[-88,308,3],[-173,184,1],[-127,54,0],[-42,0,0]]
+    }
+  ]
+};

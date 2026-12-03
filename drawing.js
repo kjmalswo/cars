@@ -285,13 +285,7 @@
     ctx.beginPath();
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
-    if (chassis.form?.openTop) {
-      ctx.lineTo(51 + peak, 57);
-      ctx.quadraticCurveTo(55 + peak, 49, 67 + peak, 54);
-      ctx.lineTo(77 + peak, 55);
-      ctx.lineTo(89 + peak, top + 6);
-      ctx.lineTo(103 + peak, 56);
-    } else if (chassis.form) {
+    if (chassis.form) {
       for (const [t, fraction] of chassis.form.roofLine.slice().reverse()) {
         const z = chassis.cabin + (0.5 - t) * chassis.cabinLength;
         ctx.lineTo(mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction));
@@ -319,13 +313,9 @@
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#505f6e';
     ctx.stroke();
-    if (chassis.form?.openTop) {
-      line(ctx, [[77 + peak, 55], [89 + peak, top + 6]], '#c3d4d7', 2);
-    } else {
-      polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
-        [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
-      line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
-    }
+    polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
+      [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
+    line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
     line(ctx, [[51, 80], [53, 61], [91, 58], [92, 71], [86, 79]], '#344956', 1.2);
     const emphasis = '#f2e3a7';
     if (kind === 'door') polygon(ctx, [[55, 62], [90, 61], [87 - variant * 2, 78], [54, 79]], null, emphasis, 1.9);

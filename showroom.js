@@ -131,54 +131,6 @@
     };
   }
 
-  function openCabin(parent, material, cabin, top, halfWidth, cabinZ, length, roof) {
-    const cockpit = (t, x, lift) => {
-      const z = cabinZ(t) / length;
-      return top(z, x / halfWidth(z), lift);
-    };
-    skin(parent, material.gap, (u, v) => {
-      const t = mix(0.20, 0.79, v);
-      const span = 0.58 * Math.sin(v * Math.PI) ** 0.35;
-      return cockpit(t, (u * 2 - 1) * span, 0.019);
-    }, 26, 42);
-    for (const sign of [-1, 1]) {
-      const trim = Array.from({length: 20}, (_, i) => {
-        const t = mix(0.21, 0.785, i / 19);
-        return cockpit(t, sign * 0.58 * Math.sin(i / 19 * Math.PI) ** 0.35, 0.028);
-      });
-      piping(parent, material.carbon, trim, 0.014);
-      const mount = cockpit(0.53, sign * 0.242, 0.07);
-      const seat = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), material.tireSide);
-      seat.scale.set(0.123, 0.16, 0.072);
-      seat.rotation.x = -0.22;
-      seat.position.set(...mount);
-      parent.add(seat);
-      const rest = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 16), material.carbon);
-      rest.scale.set(0.068, 0.080, 0.063);
-      rest.position.set(mount[0], mount[1] + 0.133, mount[2] - 0.028);
-      parent.add(rest);
-      if (roof.profile !== 0) {
-        skin(parent, roof.profile === 3 || roof.profile === 6 ? material.carbon : material.paint, (u, v) => {
-          const t = mix(0.62, 0.90, v);
-          const width = Math.sin(v * Math.PI) ** 0.55;
-          const x = sign * (0.26 + (u - 0.5) * 0.40 * width);
-          return cockpit(t, x, 0.022 + (roof.profile === 4 ? 0.075 : 0.149) * width * Math.sin(u * Math.PI));
-        }, 18, 38);
-      }
-    }
-    const screen = (u, v) => {
-      const x = (u * 2 - 1) * mix(0.92, 0.82, v);
-      const t = mix(0.047, 0.258, v);
-      return cabin(t, x, mix(0.05, 0.86, v), 0.005);
-    };
-    skin(parent, material.window, screen, 38, 20);
-    piping(parent, material.carbon, Array.from({length: 19}, (_, i) => screen(i / 18, 1)), 0.009);
-    if (roof.profile === 4) {
-      piping(parent, material.metal, [[-0.47,0.031],[-0.30,0.14],[0,0.17],[0.30,0.14],[0.47,0.031]]
-        .map(([x,y]) => cockpit(0.625, x, y)), 0.028);
-    }
-  }
-
   function shell(parent, material, body, tireRadius, rideHeight) {
     const {platform, hood, roof, rearFender, frontFender, frontBumper, rearBumper, door, deck} = body;
     const width = platform.width / 2;
@@ -283,12 +235,6 @@
     };
     const cabinCap = (front, rear, glass, trim = 0) => skin(parent, glass, (u, v) =>
       cabin(mix(front, rear, v), (u * 2 - 1) * (1 - trim), 1, 0.006), transversal, Math.ceil(longitudinal * (rear - front)));
-    if (form?.openTop && ![2, 5].includes(roof.profile)) {
-      openCabin(parent, material, cabin, top, halfWidth, cabinZ, length, roof);
-      const back = deck.profile === 5 ? material.window : [2, 3, 6].includes(deck.profile) ? material.carbon : material.paint;
-      skin(parent, back, (u, v) => cabin(mix(0.83, 1, v), u * 2 - 1, 0.50, 0.007), transversal, 24);
-      return {top, side, face, width, length, wheelT, halfWidth, cabinZ};
-    }
     cabinCap(0, 0.31, material.window);
     if (roof.profile === 4) {
       cabinCap(0.31, 0.55, material.carbon);

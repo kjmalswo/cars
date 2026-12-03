@@ -12,6 +12,7 @@
   const pages = ['workshop', 'test', 'garage'];
   const number = new Intl.NumberFormat('ko-KR');
   const tracks = new Map(db.tracks.map(track => [track.id, physics.worldTrack(track)]));
+  const trackCategories = new Map(db.trackCategories.map(category => [category.id, category.name]));
   const byId = id => document.getElementById(id);
   const format = (text, values) => text.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
   const credit = amount => number.format(amount) + ' ' + copy.credits;
@@ -212,9 +213,8 @@
     });
     byId('reset-build').addEventListener('click', resetBuild);
     byId('ride-height-shortcut').addEventListener('click', () => {
-      currentGroup = 'tuning';
       activeSlots.tuning = 'rideHeight';
-      showCategory();
+      selectPartGroup('tuning');
       byId('parts-grid').querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
     });
     for (const view of views) {
@@ -227,11 +227,7 @@
     document.querySelectorAll('[data-page-link]').forEach(node =>
       node.addEventListener('click', () => navigate(node.dataset.pageLink)));
     document.querySelectorAll('[data-group]').forEach(node => node.addEventListener('click', () => {
-      if (currentGroup === node.dataset.group) return;
-      currentGroup = node.dataset.group;
-      byId('categories').scrollLeft = 0;
-      if (currentGroup === 'body') focusPart(activeSlots.body);
-      showCategory();
+      if (currentGroup !== node.dataset.group) selectPartGroup(node.dataset.group);
     }));
     const name = byId('project-name');
     name.addEventListener('input', () => resizeName(name));
@@ -246,7 +242,7 @@
     byId('test-draft').addEventListener('click', () => prepare('draft', choiceB));
     byId('garage-compare').addEventListener('click', () => prepare(state.builds[0].id, state.builds[1].id));
     setOptions('garage-sort', db.garage.sorts.map(sort => [sort.id, sort.name]), state.garageSort, false);
-    setOptions('garage-sort-track', db.tracks.map(track => [track.id, track.name]), state.garageTrack, false);
+    setTrackOptions('garage-sort-track', state.garageTrack);
     byId('garage-sort').addEventListener('change', event => {
       state.garageSort = event.target.value;
       persist();
@@ -334,6 +330,19 @@
     cameraView = slot === 'platform' ? 'threeQuarter' : null;
     showroom?.setPartView(slot);
     markView();
+  }
+
+  function selectPartGroup(group) {
+    currentGroup = group;
+    byId('categories').scrollLeft = 0;
+    focusPart(group === 'body' ? activeSlots.body : 'platform');
+    showCategory();
+  }
+
+  function focusStudio(slot) {
+    focusPart(slot);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    byId('design-studio').scrollIntoView({block:'start', behavior:reducedMotion ? 'instant' : 'smooth'});
   }
 
   function addSwatch(paint, target) {
@@ -476,24 +485,25 @@
     const priced = physics.price(draft) - current.price;
     grid.replaceChildren(...definition.options.map(item => {
       const locked = !available(group, slot, item);
-      const expensive = priced + item.price > rules.budget;
       const selected = current.id === item.id;
+      const expensive = !selected && !locked && priced + item.price > rules.budget;
       const card = button('', 'part-card', () => {
         draft[group][slot] = item.id;
         persist();
         showDraft();
-        if (group === 'body') focusPart(slot);
+        if (group === 'body') focusStudio(slot);
       });
       card.dataset.part = item.id;
       card.setAttribute('aria-pressed', String(selected));
       card.disabled = !selected && (locked || expensive);
       card.classList.toggle('is-locked', locked);
-      card.classList.toggle('is-expensive', expensive && !locked);
+      card.classList.toggle('is-expensive', expensive);
       const top = create('span', 'part-top');
       const image = create('span', 'part-image');
       image.append(drawing.partImage(definition.icon, item));
       top.append(image);
-      if (selected || locked) top.append(create('span', 'part-status', selected ? copy.fitted : copy.locked));
+      const status = selected ? copy.fitted : locked ? copy.locked : expensive ? copy.overBudgetLabel : '';
+      if (status) top.append(create('span', 'part-status', status));
       const metrics = slot === 'engine'
         ? item.detail + ' · ' + item.mass + ' ' + copy.massUnit
         : item.detail;
@@ -512,8 +522,8 @@
         trades.append(create('span', 'part-trade mono', format(copy.costDelta, {delta: sign(delta) + credit(Math.abs(delta))})));
       }
       if (locked) {
-        const track = db.tracks.find(track => track.research === item.research);
-        trades.append(create('span', 'part-trade', format(copy.unlocksAfter, {track: track.name})));
+        const category = trackCategories.get(item.research);
+        trades.append(create('span', 'part-trade', format(copy.unlocksAfter, {category})));
       } else if (expensive) {
         trades.append(create('span', 'part-trade', copy.overBudget));
       }
@@ -761,15 +771,31 @@
     navigate('test');
   }
 
-  function setOptions(id, choices, selected, disabled = Boolean(running)) {
+  function selectOption(value, name) {
+    const option = create('option', '', name);
+    option.value = value;
+    return option;
+  }
+
+  function setSelect(id, items, selected, disabled) {
     const node = byId(id);
-    node.replaceChildren(...choices.map(([value, name]) => {
-      const item = create('option', '', name);
-      item.value = value;
-      return item;
-    }));
+    node.replaceChildren(...items);
     node.value = selected;
     node.disabled = disabled;
+  }
+
+  function setOptions(id, choices, selected, disabled = Boolean(running)) {
+    setSelect(id, choices.map(([value, name]) => selectOption(value, name)), selected, disabled);
+  }
+
+  function setTrackOptions(id, selected, disabled = false) {
+    const categories = db.trackCategories.map(category => {
+      const group = create('optgroup');
+      group.label = category.name;
+      group.append(...db.tracks.filter(track => track.category === category.id).map(track => selectOption(track.id, track.name)));
+      return group;
+    });
+    setSelect(id, categories, selected, disabled);
   }
 
   function compareProblem() {
@@ -794,7 +820,7 @@
 
   function researchGoal(track, previous = bestTime(track)) {
     const progress = state.progress;
-    const rewards = researchParts.filter(part => part.item.research === track.research &&
+    const rewards = researchParts.filter(part => part.item.research === track.category &&
       !progress.unlocked.includes(part.key)).slice(0, rules.unlocksPerRound);
     if (!rewards.length) return null;
     const ratios = rules.researchTargetRatios;
@@ -806,11 +832,11 @@
   function showTest() {
     const track = tracks.get(state.trackId);
     const options = [['draft', format(copy.draft, {name: state.draft.name})], ...state.builds.map(record => [record.id, record.build.name])];
-    setOptions('track-select', db.tracks.map(row => [row.id, row.name]), track.id);
+    setTrackOptions('track-select', track.id, Boolean(running));
     setOptions('car-a', options, choiceA);
     setOptions('car-b', [['', copy.noComparison], ...options], choiceB);
     byId('track-name').textContent = track.name;
-    byId('track-type').textContent = track.type;
+    byId('track-type').textContent = trackCategories.get(track.category);
     byId('track-detail').textContent = track.detail;
     const goal = researchGoal(track);
     byId('track-facts').replaceChildren(

@@ -26,6 +26,7 @@ window.GAME_DB = {
     "remaining": "남은 크레딧",
     "budgetOf": "한도 {value}",
     "specs": "차량 성능",
+    "vehicleSpecs": "차량 제원",
     "power": "최고 출력",
     "mass": "공차 중량",
     "ratio": "톤당 출력",

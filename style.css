@@ -228,9 +228,18 @@ select:disabled { opacity: .63; }
 .garage-card .garage-meta { color: var(--muted); margin: 4px 0 7px; font-size: .84rem; }
 .garage-card .garage-cost { color: var(--accent); font-size: .87rem; }
 .garage-car { width: 100%; align-self: center; }
-.garage-records, .garage-buttons { grid-column: 1 / -1; min-width: 0; }
+.garage-data, .garage-buttons { grid-column: 1 / -1; min-width: 0; }
+.garage-data { position: relative; }
 .garage-records { padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .garage-records dt { font-size: .78rem; }
+.garage-spec-toggle { display: block; color: var(--muted); font-size: .78rem; padding: 4px 0 0; }
+.garage-spec-toggle[aria-expanded="true"] { color: var(--accent); }
+.garage-spec-preview { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 3px 10px; border: 1px solid #435743; border-radius: 8px; padding: 6px 9px; background: linear-gradient(132deg, #29382d, #1e2930 80%); }
+.garage-spec-preview .spec-row { flex-direction: column; gap: 0; justify-content: center; line-height: 1.2; border: 0; padding: 1px 0; }
+.garage-spec-preview dt { font-size: .70rem; }
+.garage-spec-preview dd { font-size: .80rem; }
+.garage-spec-preview dd small { font-size: .63rem; }
+.garage-data.showing-specs .garage-records { visibility: hidden; }
 .garage-buttons { display: flex; gap: 7px; }
 .garage-buttons button { flex: 1; min-width: 0; }
 .garage-empty { text-align: center; min-height: 305px; display: grid; place-content: center; justify-items: center; padding: 23px; }

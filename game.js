@@ -267,17 +267,21 @@
     const meter = byId('budget-meter');
     meter.setAttribute('aria-valuenow', String(cost));
     byId('budget-fill').style.width = physics.clamp(cost / rules.budget, 0, 1) * 100 + '%';
-    const stats = physics.probe(physics.vehicle(draft));
-    byId('specs').replaceChildren(
+    byId('specs').replaceChildren(...specRows(draft));
+    showCategory();
+    showProgress();
+  }
+
+  function specRows(build) {
+    const stats = physics.probe(physics.vehicle(build));
+    return [
       label(copy.power, number.format(Math.round(stats.power)), copy.powerUnit),
       label(copy.mass, number.format(Math.round(stats.mass)), copy.massUnit),
       label(copy.ratio, number.format(Math.round(stats.ratio)), copy.ratioUnit),
       label(copy.grip, stats.grip.toFixed(2), copy.gripUnit),
       label(copy.braking, stats.braking.toFixed(1), copy.distanceUnit),
       label(copy.aero, stats.aero.toFixed(0), copy.massUnit),
-    );
-    showCategory();
-    showProgress();
+    ];
   }
 
   function showWarning(id, message) {
@@ -417,6 +421,37 @@
       for (const track of db.tracks) {
         records.append(label(track.name, record.records[track.id] ? elapsed(record.records[track.id].time) : copy.noRecord));
       }
+      const data = create('div', 'garage-data');
+      const specs = create('dl', 'garage-spec-preview');
+      specs.id = 'garage-specs-' + record.id;
+      specs.append(...specRows(build));
+      data.append(records, specs);
+      const specToggle = button(copy.vehicleSpecs, 'text-button garage-spec-toggle');
+      specToggle.setAttribute('aria-controls', specs.id);
+      info.append(specToggle);
+      let pinned = false;
+      const showSpecs = visible => {
+        specs.hidden = !visible;
+        data.classList.toggle('showing-specs', visible);
+        specToggle.setAttribute('aria-expanded', String(visible));
+      };
+      showSpecs(false);
+      card.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') showSpecs(true);
+      });
+      card.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse' && !pinned) showSpecs(false);
+      });
+      card.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !specs.hidden) {
+          pinned = false;
+          showSpecs(false);
+        }
+      });
+      specToggle.addEventListener('click', () => {
+        pinned = specs.hidden;
+        showSpecs(pinned);
+      });
       const actions = create('div', 'garage-buttons');
       actions.append(button(copy.load, 'button secondary', () => {
         state.draft = physics.fromDefaults(build);
@@ -424,7 +459,7 @@
         navigate('workshop');
         announce(format(copy.loaded, {name: build.name}));
       }), button(copy.test, 'button secondary', () => prepare(record.id, '')));
-      card.append(info, image, records, actions);
+      card.append(info, image, data, actions);
       grid.append(card);
     }
     target.replaceChildren(grid);

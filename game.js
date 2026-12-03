@@ -13,6 +13,7 @@
   const number = new Intl.NumberFormat('ko-KR');
   const tracks = new Map(db.tracks.map(track => [track.id, physics.worldTrack(track)]));
   const trackCategories = new Map(db.trackCategories.map(category => [category.id, category.name]));
+  const electronicControls = Object.entries(db.tuning).filter(([, entry]) => entry.control === 'toggle');
   const byId = id => document.getElementById(id);
   const format = (text, values) => text.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
   const credit = amount => number.format(amount) + ' ' + copy.credits;
@@ -41,6 +42,15 @@
     return node;
   }
 
+  function makeSwitch(name, checked, className = '') {
+    const control = button('', ('toggle-switch ' + className).trim());
+    control.setAttribute('role', 'switch');
+    control.setAttribute('aria-label', name);
+    control.setAttribute('aria-checked', String(checked));
+    control.title = name;
+    return control;
+  }
+
   function label(name, value, unit, className = 'spec-row') {
     const row = create('div', className);
     const data = create('dd', 'mono', value);
@@ -57,6 +67,20 @@
     return minutes + ':' + rest;
   }
 
+  function lapRecords(records) {
+    return Object.fromEntries(Object.entries(records ?? {})
+      .filter(([track, result]) => tracks.has(track) && Number.isFinite(result?.time)));
+  }
+
+  function bestLapTimes(builds, field, stored) {
+    return Object.fromEntries(db.tracks.flatMap(track => {
+      const previous = stored?.[track.id];
+      const time = builds.reduce((best, record) => Math.min(best, record[field][track.id]?.time ?? Infinity),
+        Number.isFinite(previous) ? previous : Infinity);
+      return Number.isFinite(time) ? [[track.id, time]] : [];
+    }));
+  }
+
   function read() {
     let saved;
     try {
@@ -65,26 +89,30 @@
       saved = null;
     }
     const usable = saved?.version === rules.version ? saved : {};
+    const matchingBalance = usable.lapRevision === rules.lapRevision;
     const builds = (Array.isArray(usable.builds) ? usable.builds : [])
-      .filter(record => record?.id && record.build).map(record => ({
-        id: String(record.id), build: physics.fromDefaults(record.build),
-        records: Object.fromEntries(Object.entries(record.records ?? {})
-          .filter(([track, result]) => tracks.has(track) && Number.isFinite(result?.time))),
-      }));
+      .filter(record => record?.id && record.build).map(record => {
+        const records = lapRecords(record.records);
+        const earlier = lapRecords(record.previousRecords);
+        return {
+          id: String(record.id), build: physics.fromDefaults(record.build),
+          records: matchingBalance ? records : {},
+          previousRecords: matchingBalance ? earlier : {...earlier, ...records},
+        };
+      });
     const readProgress = usable.progress ?? {};
-    const bestTimes = Object.fromEntries(db.tracks.flatMap(track => {
-      const previous = usable.bestTimes?.[track.id];
-      const time = builds.reduce((best, record) => Math.min(best, record.records[track.id]?.time ?? Infinity),
-        Number.isFinite(previous) ? previous : Infinity);
-      return Number.isFinite(time) ? [[track.id, time]] : [];
-    }));
+    const bestTimes = bestLapTimes(builds, 'records', matchingBalance ? usable.bestTimes : undefined);
+    const previousBestTimes = bestLapTimes(builds, 'previousRecords', matchingBalance
+      ? usable.previousBestTimes : {...usable.previousBestTimes, ...usable.bestTimes});
     const savedColors = Array.isArray(usable.savedColors) ? usable.savedColors.map(color => physics.paintOf(color).id) : [];
     return {
       version: rules.version,
+      lapRevision: rules.lapRevision,
       draft: physics.fromDefaults(usable.draft),
       nextId: Math.max(Number.isSafeInteger(usable.nextId) ? usable.nextId : 1, builds.length + 1),
       builds,
       bestTimes,
+      previousBestTimes,
       savedColors: [...new Set(savedColors.filter(color => color.startsWith('#')))],
       garageSort: db.garage.sorts.find(sort => sort.id === usable.garageSort)?.id ?? db.garage.sorts[0].id,
       garageTrack: tracks.has(usable.garageTrack) ? usable.garageTrack
@@ -444,17 +472,44 @@
     node.hidden = !message;
   }
 
+  function showElectronics(grid, focusedPart) {
+    const rack = create('div', 'electronics-rack');
+    for (const [key, control] of electronicControls) {
+      const active = state.draft.tuning[key] === 'on';
+      const row = create('article', 'panel electronic-control');
+      const header = create('div', 'electronic-heading');
+      const title = create('h3', '', control.label);
+      const toggle = makeSwitch(control.label, active);
+      toggle.dataset.part = key;
+      toggle.addEventListener('click', () => {
+        state.draft.tuning[key] = active ? 'off' : 'on';
+        persist();
+        showDraft();
+      });
+      header.append(title, toggle);
+      const setting = physics.option('tuning', key, state.draft.tuning[key]);
+      row.append(header, create('p', 'electronic-state', active ? copy.enabled : copy.disabled),
+        create('p', '', control.detail), create('p', 'electronic-effect', setting.benefit + ' · ' + setting.tradeoff));
+      rack.append(row);
+    }
+    grid.replaceChildren(rack);
+    if (focusedPart) grid.querySelector('[data-part="' + focusedPart + '"]')?.focus({preventScroll: true});
+  }
+
   function showCategory() {
     const group = currentGroup;
     const slot = activeSlots[group];
-    const definition = db[group][slot];
+    const definition = slot === 'electronics' ? db.electronics : db[group][slot];
     const draft = state.draft;
     const categories = byId('categories');
     const focusedCategory = categories.contains(document.activeElement) ? document.activeElement?.dataset.slot : '';
     const oldScroll = categories.scrollLeft;
     document.querySelectorAll('[data-group]').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.group === group)));
-    categories.replaceChildren(...Object.entries(db[group]).map(([key, category]) => {
-      const part = physics.option(group, key, draft[group][key]);
+    const slots = Object.entries(db[group]).filter(([, entry]) => entry.control !== 'toggle');
+    if (group === 'tuning') slots.push(['electronics', db.electronics]);
+    const enabled = format(copy.electronicsEnabled, {count: electronicControls.filter(([key]) => draft.tuning[key] === 'on').length});
+    categories.replaceChildren(...slots.map(([key, category]) => {
+      const part = key === 'electronics' ? undefined : physics.option(group, key, draft[group][key]);
       const row = button('', 'category-button', () => {
         activeSlots[group] = key;
         if (group === 'body') focusPart(key);
@@ -465,7 +520,7 @@
       const icon = create('span', 'category-symbol');
       icon.append(drawing.partImage(category.icon, part));
       const description = create('span');
-      description.append(create('span', 'category-label', category.label), create('span', 'category-value', part.name));
+      description.append(create('span', 'category-label', category.label), create('span', 'category-value', part?.name ?? enabled));
       row.append(icon, description);
       return row;
     }));
@@ -475,12 +530,17 @@
     byId('category-name').textContent = definition.label;
     byId('category-detail').textContent = definition.detail;
     byId('ride-height-shortcut').hidden = group !== 'parts' || slot !== 'suspension';
+    const grid = byId('parts-grid');
+    const focusedPart = grid.contains(document.activeElement) ? document.activeElement?.dataset.part : '';
+    if (slot === 'electronics') {
+      byId('category-count').textContent = enabled;
+      showElectronics(grid, focusedPart);
+      return;
+    }
     byId('category-count').textContent = format(copy.options, {
       available: definition.options.filter(item => available(group, slot, item)).length,
       total: definition.options.length,
     });
-    const grid = byId('parts-grid');
-    const focusedPart = grid.contains(document.activeElement) ? document.activeElement?.dataset.part : '';
     const current = physics.option(group, slot, draft[group][slot]);
     const priced = physics.price(draft) - current.price;
     grid.replaceChildren(...definition.options.map(item => {
@@ -541,7 +601,7 @@
     const key = buildIdentity(build);
     const match = state.builds.find(record => buildIdentity(record.build) === key);
     if (match) return {record: match, new: false};
-    const record = {id: 'car-' + state.nextId++, build: physics.fromDefaults(build), records: {}};
+    const record = {id: 'car-' + state.nextId++, build: physics.fromDefaults(build), records: {}, previousRecords: {}};
     state.builds.unshift(record);
     return {record, new: true};
   }
@@ -557,10 +617,12 @@
 
   function rankGarage(records, order, trackId) {
     if (order === 'release') return records;
-    return records.map(record => ({
-      record,
-      value: order === 'price' ? physics.price(record.build) : record.records[trackId]?.time ?? Infinity,
-    })).sort((a, b) => a.value === b.value ? 0 : a.value - b.value).map(entry => entry.record);
+    return records.map(record => {
+      if (order === 'price') return {record, rank: 0, value: physics.price(record.build)};
+      const lap = record.records[trackId];
+      const earlier = record.previousRecords[trackId];
+      return {record, rank: lap ? 0 : earlier ? 1 : 2, value: lap?.time ?? earlier?.time ?? Infinity};
+    }).sort((a, b) => a.rank - b.rank || (a.value === b.value ? 0 : a.value - b.value)).map(entry => entry.record);
   }
 
   function putPhoto(job, image) {
@@ -675,7 +737,10 @@
     const records = create('dl', 'garage-records');
     for (const track of db.tracks) {
       const result = record.records[track.id];
-      const row = label(track.name, result ? elapsed(result.time) : copy.noRecord);
+      const earlier = record.previousRecords[track.id];
+      const time = result ? elapsed(result.time) : earlier ? format(copy.previousLapRecord, {lap: elapsed(earlier.time)}) : copy.noRecord;
+      const row = label(track.name, time);
+      if (!result && earlier) row.classList.add('historic-record');
       if (state.garageSort === 'lap' && state.garageTrack === track.id) row.classList.add('ranked-record');
       records.append(row);
     }
@@ -684,14 +749,14 @@
     specs.id = 'garage-specs-' + record.id;
     specs.append(...specRows(build, true));
     data.append(records, specs);
-    const specToggle = button(copy.vehicleSpecs, 'text-button garage-spec-toggle');
+    const specToggle = makeSwitch(copy.vehicleSpecs, false, 'garage-spec-toggle');
     specToggle.setAttribute('aria-controls', specs.id);
     info.append(specToggle);
     let pinned = false;
     const showSpecs = visible => {
       specs.hidden = !visible;
       data.classList.toggle('showing-specs', visible);
-      specToggle.setAttribute('aria-expanded', String(visible));
+      specToggle.setAttribute('aria-checked', String(visible));
     };
     showSpecs(false);
     card.addEventListener('pointerenter', event => {
@@ -839,11 +904,21 @@
     byId('track-type').textContent = trackCategories.get(track.category);
     byId('track-detail').textContent = track.detail;
     const goal = researchGoal(track);
+    const elevations = track.rows.map(row => row.z);
+    const grades = track.rows.map(row => row.grade * 100);
+    const grade = value => value.toFixed(1) + copy.percentUnit;
     byId('track-facts').replaceChildren(
       label(copy.trackLength, (track.length / 1000).toFixed(2), copy.trackDistanceUnit, ''),
       label(copy.trackSurface, track.surface, '', ''),
+      label(copy.surfaceGrip, track.grip.toFixed(3), copy.gripMultiplierUnit, ''),
+      label(copy.surfaceRoughness, Math.round(track.roughness * 100), copy.percentUnit, ''),
+      label(copy.trackAmbient, track.ambient, copy.temperatureUnit, ''),
+      label(copy.trackElevation, (Math.max(...elevations) - Math.min(...elevations)).toFixed(1), copy.distanceUnit, ''),
+      label(copy.trackGrades, grade(Math.max(...grades)) + ' / ' + grade(Math.min(...grades)), '', ''),
     );
     if (goal) byId('track-facts').append(label(copy.trackTarget, elapsed(goal.milliseconds / 1000), '', 'track-target'));
+    const earlier = state.previousBestTimes[track.id];
+    if (earlier !== undefined) byId('track-facts').append(label(copy.previousBestForTrack, elapsed(earlier), '', 'historic-record'));
     const rewards = byId('track-rewards');
     if (goal) {
       const names = create('ul');

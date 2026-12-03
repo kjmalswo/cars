@@ -113,7 +113,7 @@
       finalRatio: gearbox.final * tuning.finalDrive.factor,
       efficiency: gearbox.efficiency * (1 - platform.awd * p.chassis.awdLoss),
       unsprungMass: brakes.mass + wheels.mass + tires.mass,
-      rolling: p.rollingResistance * (tires.rolling + tuning.pressure.rolling),
+      rolling: p.rollingResistance * (tires.rolling + tuning.pressure.rolling + tuning.toe.rolling),
     };
     let power = 0;
     for (let i = 0; i <= p.trackSections; i++) {
@@ -189,7 +189,7 @@
 
   function gripForces(car, track, row, speed, mass, temperature) {
     const {suspension, tires, wheels, steering} = car.parts;
-    const {camber, pressure, rideHeight} = car.tuning;
+    const {camber, pressure, rideHeight, antiRoll, toe, damper, differential, esc} = car.tuning;
     const {chassis} = p;
     const trackWidth = car.body.platform.trackWidth;
     const dynamicAir = p.airDensity * speed ** 2 * p.dragShare;
@@ -199,25 +199,33 @@
     const transfer = lateralLoad * car.cg / trackWidth;
     const effectiveTemp = clamp(1 - (temperature - tires.optimum) ** 2 * p.tireTempPenalty, p.minTemperatureGrip, 1);
     const bumpLoss = chassis.roughPenalty * track.roughness * Math.max(0,
-      Math.max(0, suspension.stiffness - chassis.referenceStroke) * chassis.stiffnessLoss +
-      Math.max(0, chassis.referenceDamping - suspension.damping) * chassis.dampingLoss +
+      Math.max(0, suspension.stiffness * (1 + damper.compression) - chassis.referenceStroke) * chassis.stiffnessLoss +
+      Math.max(0, chassis.referenceDamping - suspension.damping * (1 + damper.rebound)) * chassis.dampingLoss +
       Math.max(0, chassis.referenceCompliance - tires.compliance - pressure.compliance) +
-      Math.max(0, car.unsprungMass - chassis.referenceUnsprung) * chassis.unsprungPenalty + rideHeight.bumpLoss
+      Math.max(0, car.unsprungMass - chassis.referenceUnsprung) * chassis.unsprungPenalty +
+      rideHeight.bumpLoss + antiRoll.rough + damper.rough
     );
     const mu = tires.mu * track.grip * effectiveTemp * (1 - bumpLoss);
-    const normalFront = wheelForce(frontNormal, clamp(transfer * car.frontal * p.transferForCorner, 0, frontNormal), mu, tires.front, wheels.front);
-    const normalRear = wheelForce(rearNormal, clamp(transfer * (1 - car.frontal) * p.transferForCorner, 0, rearNormal), mu, tires.rear, wheels.rear);
+    const frontRoll = clamp(car.frontal + antiRoll.transfer * car.frontal * (1 - car.frontal), 0, 1);
+    const normalFront = wheelForce(frontNormal, clamp(transfer * frontRoll * p.transferForCorner, 0, frontNormal),
+      mu * (1 + (pressure.frontGrip ?? 0)), tires.front, wheels.front);
+    const normalRear = wheelForce(rearNormal, clamp(transfer * (1 - frontRoll) * p.transferForCorner, 0, rearNormal),
+      mu * (1 + (pressure.rearGrip ?? 0)), tires.rear, wheels.rear);
 
     const tightness = clamp(row.curvature * chassis.shortCornerScale, 0, 1);
     const pace = clamp(speed / chassis.fastCornerSpeed, 0, 1);
     const driveBias = car.body.platform.awd * chassis.shiftBiasForAwd;
     const calm = 1 - track.roughness * chassis.steeringRoughnessShare;
-    const response = 1 + (steering.response - driveBias) * tightness * calm + steering.stability * pace +
-      suspension.support * (1 - track.roughness) + camber.lateral;
-    const corner = Math.min(normalFront / car.frontal, normalRear / (1 - car.frontal)) * response;
+    const response = 1 + (steering.response + toe.turn - driveBias - differential.rotation) * tightness * calm +
+      (steering.stability + toe.stable) * pace +
+      (suspension.support + antiRoll.support + damper.support) * (1 - track.roughness) +
+      esc.stability * Math.max(track.roughness * tightness, pace * track.roughness) + camber.lateral;
+    const corner = Math.min(normalFront * (1 + (camber.frontLateral ?? 0)) / car.frontal,
+      normalRear / (1 - car.frontal)) * response;
     const use = clamp(lateralLoad / corner, 0, 1);
     const longitudinal = (1 + camber.longitudinal) * Math.sqrt(1 - use ** 2);
-    return {corner, frontNormal, rearNormal, front: normalFront * longitudinal, rear: normalRear * longitudinal, use};
+    return {corner, frontNormal, rearNormal, front: normalFront * longitudinal, rear: normalRear * longitudinal, use,
+      roughness: track.roughness};
   }
 
   function gearForce(car, speed) {
@@ -269,16 +277,23 @@
     const fade = clamp((temp - brakes.fade) / p.brakeFadeRange, 0, p.maxBrakeFade);
     const available = brakes.force * (1 - fade);
     const {front, rear} = pitchedGrip(car, grip, Math.min(available, grip.front + grip.rear));
-    const brakeBias = p.chassis.brakeFrontBias;
-    return Math.min(front / brakeBias, rear / (1 - brakeBias), available);
+    const {brakeBias, abs} = car.tuning;
+    const tyreLimit = Math.min(front / brakeBias.front, rear / (1 - brakeBias.front));
+    return Math.min(tyreLimit * (abs.brakeScale - grip.roughness * abs.roughLoss), available);
   }
 
-  function driveAcceleration(car, grip, row, speed, mass, transmission) {
+  function driveAcceleration(car, grip, row, speed, mass, transmission, standingStart = false) {
     const frontShare = car.body.platform.awd;
     const pitchForce = Math.min(transmission, grip.rear + (frontShare > 0 ? grip.front : 0));
     const {front, rear} = pitchedGrip(car, grip, -pitchForce);
     const poweredGrip = frontShare ? Math.min(front / frontShare, rear / (1 - frontShare)) : rear;
-    const force = Math.min(transmission, poweredGrip * p.tractionBias);
+    const {differential, tcs, esc, launch} = car.tuning;
+    const ready = standingStart ? launch.traction * clamp(1 - speed / p.chassis.tractionOnLaunchSpeed, 0, 1) : 0;
+    const axleBonus = differential.traction * grip.use * p.chassis.diffSlipShare * (1 - frontShare);
+    const tractionLimit = poweredGrip * (p.tractionBias + tcs.gripGain + axleBonus + ready);
+    const excess = clamp((transmission - tractionLimit) / Math.max(1, tractionLimit), 0, 1);
+    const spin = excess * tcs.spinLoss * Math.max(grip.use, grip.roughness);
+    const force = Math.min(transmission, tractionLimit) * (1 - spin - esc.intervention * grip.use ** 2);
     return clamp((force - resistance(car, row, speed, mass)) / (mass + car.rotatingMass),
       -p.gravity * p.maxLongitudinal, p.gravity * p.maxLongitudinal);
   }
@@ -292,7 +307,7 @@
       const middle = speed + increment / 2;
       const gear = gearForce(car, middle);
       const grip = gripForces(car, track, row, middle, mass, temperature);
-      const acceleration = driveAcceleration(car, grip, row, middle, mass, gear.force);
+      const acceleration = driveAcceleration(car, grip, row, middle, mass, gear.force, true);
       if (acceleration <= 0) return null;
       if (gear.gear > lastGear) time += (gear.gear - lastGear) * car.parts.gearbox.shift;
       lastGear = gear.gear;

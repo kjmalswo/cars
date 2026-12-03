@@ -4,6 +4,16 @@
   const db = window.GAME_DB;
   const {clamp, mix, resolve} = window.ApexPhysics;
   const tau = Math.PI * 2;
+  const telemetryInk = {
+    light: {
+      grid:'#69877e33', dot:'#5d7e7270', shadow:'#b3c3c8', edge:'#82949c', road:'#e1e8ea',
+      center:'#798e94', marker:'#f0f7f5', split:'#506d79', finish:'#1d3946', label:'#36515d', chart:'#ccd9db',
+    },
+    dark: {
+      grid:'#5264752e', dot:'#7486964e', shadow:'#11171f', edge:'#627383', road:'#273641',
+      center:'#728598', marker:'#152131', split:'#7993ad', finish:'#e6ebeb', label:'#9fb0bd', chart:'#344351',
+    },
+  };
 
   function polygon(ctx, points, fill, stroke, lineWidth = 1) {
     ctx.beginPath();
@@ -197,6 +207,50 @@
     if (brake) roundBox(ctx, 93, 46, 16, 28, 5, '#bc684a', '#e5a680');
   }
 
+  function lampArt(ctx, kind, part) {
+    const front = kind === 'headlights';
+    const color = front ? '#d7f7ff' : '#ff6472';
+    const profile = part.profile ?? 1;
+    polygon(ctx, [[12, 78], [18, 55], [35, 43], [109, 43], [126, 55], [132, 78], [111, 86], [33, 86]],
+      metal(ctx, 35, 91, '#acb8c1', '#324553'), '#718492', 2);
+    polygon(ctx, [[28, 75], [44, 67], [100, 67], [116, 75], [106, 80], [38, 80]], '#1a2834');
+    ctx.save();
+    ctx.translate(72, 0);
+    for (const sign of [-1, 1]) {
+      ctx.save();
+      ctx.scale(sign, 1);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+      if (front) {
+        if (profile === 0 || profile === 4) {
+          oval(ctx, 35, 59, profile === 4 ? 8 : 15, 9, '#182a39', color, 2);
+          oval(ctx, 51, 57, profile === 4 ? 6 : 4, 6, '#182a39', color, 2);
+        } else if (profile === 1 || profile === 6) {
+          const path = profile === 6 ? [[18, 57], [35, 52], [49, 55], [57, 67]] : [[24, 58], [44, 57], [56, 49]];
+          line(ctx, path, color, 3.1);
+        } else if (profile === 2) {
+          line(ctx, [[21, 57], [54, 55]], color, 3.4);
+        } else if (profile === 3) {
+          for (const x of [25, 34, 43, 52]) roundBox(ctx, x, 54, 5, 6, 1, color);
+        } else {
+          for (const y of [50, 58, 66]) line(ctx, [[43, y], [55, y + 2]], color, 3.1);
+        }
+      } else if (profile === 0 || profile === 5) {
+        if (profile === 5) oval(ctx, 39, 58, 18, 9, '#222431', color, 2.2);
+        else for (const x of [31, 49]) oval(ctx, x, 59, 6.8, 6.8, '#222431', color, 2);
+      } else if (profile === 3) {
+        for (const y of [52, 60]) for (const x of [27, 35, 43, 51]) roundBox(ctx, x, y, 5, 5, 1, color);
+      } else if (profile === 4) {
+        for (const x of [44, 50, 56]) line(ctx, [[x - 2, 51], [x, 59], [x, 70]], color, 2.5);
+      } else {
+        const start = profile === 2 ? 29 : 0;
+        for (const y of profile === 1 ? [56] : [53, 64]) line(ctx, [[start, y], [41, y], [56, y - 4]], color, 2.8);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function coupe(ctx, kind, part, build) {
     const {body} = resolve(build ?? db.defaultBuild);
     const variant = part.profile ?? 1;
@@ -217,10 +271,17 @@
     ctx.beginPath();
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
-    ctx.lineTo(43 + peak, 54);
-    ctx.quadraticCurveTo(55 + peak, top + 2, 67 + peak, top);
-    ctx.quadraticCurveTo(79 + peak, top - 3, 86 + peak, top + 2);
-    ctx.lineTo(98 + peak, 55);
+    if (chassis.form) {
+      for (const [t, fraction] of chassis.form.roofLine.slice().reverse()) {
+        const z = chassis.cabin + (0.5 - t) * chassis.cabinLength;
+        ctx.lineTo(mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction));
+      }
+    } else {
+      ctx.lineTo(43 + peak, 54);
+      ctx.quadraticCurveTo(55 + peak, top + 2, 67 + peak, top);
+      ctx.quadraticCurveTo(79 + peak, top - 3, 86 + peak, top + 2);
+      ctx.lineTo(98 + peak, 55);
+    }
     ctx.quadraticCurveTo(front - 4, 58 + (kind === 'hood' ? variant * 2 : 0), front, 69);
     ctx.lineTo(front, 80);
     ctx.lineTo(archB + 11, 84);
@@ -246,7 +307,7 @@
     if (kind === 'door') polygon(ctx, [[55, 62], [90, 61], [87 - variant * 2, 78], [54, 79]], null, emphasis, 1.9);
     if (kind === 'mirror') oval(ctx, 91, 58 - variant * 1.5, 5 + variant, 2.8, emphasis, '#253848');
     if (kind === 'spoiler' || (build && body.spoiler.profile > 1)) {
-      const wing = kind === 'spoiler' ? variant : body.spoiler.profile;
+      const wing = [0, 1, 3, 5, 2, 6, 3][kind === 'spoiler' ? variant : body.spoiler.profile];
       line(ctx, [[rear + 8, 59], [rear + 10, 59 - wing * 5]], '#263845', 3);
       line(ctx, [[rear - 3, 59 - wing * 5], [rear + 29, 57 - wing * 5]], kind === 'spoiler' ? emphasis : '#2a3944', 4);
     }
@@ -284,6 +345,7 @@
     else if (kind === 'steering') rack(ctx, part);
     else if (kind === 'suspension') suspension(ctx, part);
     else if (['brakes', 'tires', 'wheels'].includes(kind)) wheelArt(ctx, kind, part);
+    else if (kind === 'headlights' || kind === 'taillights') lampArt(ctx, kind, part);
     else coupe(ctx, kind, part, build);
     return canvas;
   }
@@ -318,10 +380,11 @@
     return {distance: mix(a.distance, b.distance, phase), speed: mix(a.speed, b.speed, phase)};
   }
 
-  function trackMap(canvas, track, positions, colors) {
+  function trackMap(canvas, track, positions, colors, mode) {
     const field = sizeCanvas(canvas);
     if (!field) return;
     const {ctx, width, height} = field;
+    const ink = telemetryInk[mode];
     const {rows} = track;
     const padding = width > 460 ? 55 : 32;
     const left = Math.min(...rows.map(row => row.x));
@@ -336,16 +399,16 @@
     ctx.lineJoin = 'round';
 
     const grid = 32;
-    for (let x = width / 2 % grid; x < width; x += grid) line(ctx, [[x, 0], [x, height]], '#5264752e', 1);
-    for (let y = height / 2 % grid; y < height; y += grid) line(ctx, [[0, y], [width, y]], '#5264752e', 1);
+    for (let x = width / 2 % grid; x < width; x += grid) line(ctx, [[x, 0], [x, height]], ink.grid, 1);
+    for (let y = height / 2 % grid; y < height; y += grid) line(ctx, [[0, y], [width, y]], ink.grid, 1);
     for (let x = width / 2 % grid; x < width; x += grid * 3) {
-      for (let y = height / 2 % grid; y < height; y += grid * 3) oval(ctx, x, y, 1.5, 1.5, '#7486964e');
+      for (let y = height / 2 % grid; y < height; y += grid * 3) oval(ctx, x, y, 1.5, 1.5, ink.dot);
     }
-    line(ctx, layout, '#11171f', 18, true);
-    line(ctx, layout, '#627383', 13, true);
-    line(ctx, layout, '#273641', 9, true);
+    line(ctx, layout, ink.shadow, 18, true);
+    line(ctx, layout, ink.edge, 13, true);
+    line(ctx, layout, ink.road, 9, true);
     ctx.setLineDash([3, 5]);
-    line(ctx, layout, '#728598', 1.1, true);
+    line(ctx, layout, ink.center, 1.1, true);
     ctx.setLineDash([]);
 
     const sampleAt = distance => {
@@ -365,7 +428,7 @@
       if (trace.length > 1) line(ctx, trace, color + (i === 0 ? '96' : 'b3'), i ? 6 : 3);
       ctx.shadowBlur = 14;
       ctx.shadowColor = color;
-      oval(ctx, ...head, 6, 6, color, '#152131', 2);
+      oval(ctx, ...head, 6, 6, color, ink.marker, 2);
       ctx.shadowBlur = 0;
     }
 
@@ -375,8 +438,8 @@
       const before = sampleAt(Math.max(0, distance - track.step));
       const bump = Math.atan2(at[1] - before[1], at[0] - before[0]) + Math.PI / 2;
       line(ctx, [[at[0] - 9 * Math.cos(bump), at[1] - 9 * Math.sin(bump)],
-        [at[0] + 9 * Math.cos(bump), at[1] + 9 * Math.sin(bump)]], fraction === 1 ? '#e6ebeb' : '#7993ad', 2);
-      ctx.fillStyle = '#9fb0bd';
+        [at[0] + 9 * Math.cos(bump), at[1] + 9 * Math.sin(bump)]], fraction === 1 ? ink.finish : ink.split, 2);
+      ctx.fillStyle = ink.label;
       ctx.font = '700 10px ui-monospace, monospace';
       ctx.textAlign = fraction === 1 ? 'center' : 'left';
       const tag = fraction === 1 ? db.copy.startFinish : db.copy.sectorShort.replace('{number}', i + 1);
@@ -384,10 +447,11 @@
     }
   }
 
-  function speedChart(canvas, track, entries, positions, colors) {
+  function speedChart(canvas, track, entries, positions, colors, mode) {
     const field = sizeCanvas(canvas);
     if (!field) return;
     const {ctx, width, height} = field;
+    const ink = telemetryInk[mode];
     const {speedScale} = db.rules.physics;
     const axisX = 36;
     const axisY = height - 19;
@@ -400,19 +464,19 @@
     for (let i = 0; i <= 4; i++) {
       const value = Math.round(ceiling * i / 4);
       const row = y(value);
-      line(ctx, [[axisX, row], [far, row]], '#344351', 1);
+      line(ctx, [[axisX, row], [far, row]], ink.chart, 1);
       if (entries.length) {
-        ctx.fillStyle = '#a3b2be';
+        ctx.fillStyle = ink.label;
         ctx.fillText(value, axisX - 8, row + 4);
       }
     }
     for (const fraction of [0, ...db.rules.sectorFractions]) {
       const distance = track.length * fraction;
       const col = x(distance);
-      line(ctx, [[col, 12], [col, axisY]], '#344351', 1);
+      line(ctx, [[col, 12], [col, axisY]], ink.chart, 1);
       if (entries.length) {
         ctx.textAlign = fraction === 0 ? 'left' : 'right';
-        ctx.fillStyle = '#a3b2be';
+        ctx.fillStyle = ink.label;
         ctx.fillText((distance / 1000).toFixed(1), col + (fraction === 0 ? 0 : 5), height - 3);
       }
     }
@@ -427,7 +491,7 @@
       if (live) points.push([x(live.distance), y(live.speed * speedScale)]);
       if (points.length > 1) {
         line(ctx, points, colors[i], 2);
-        if (live) oval(ctx, ...points.at(-1), 4, 4, colors[i], '#18212c', 1.5);
+        if (live) oval(ctx, ...points.at(-1), 4, 4, colors[i], ink.marker, 1.5);
       }
     });
   }

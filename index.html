@@ -3,8 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#11151b">
+  <meta name="theme-color">
   <title></title>
+  <script src="game-db.js"></script>
+  <script>
+    {
+      const {theme} = window.GAME_DB.rules;
+      let mode = theme.default;
+      try {
+        const saved = localStorage.getItem(theme.storageKey);
+        if (Object.hasOwn(theme.modes, saved)) mode = saved;
+      } catch {}
+      document.documentElement.dataset.theme = mode;
+      document.querySelector('meta[name="theme-color"]').content = theme.modes[mode].browserTint;
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,7 +32,10 @@
         <button type="button" data-page-link="test"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="test"></span></button>
         <button type="button" data-page-link="garage"><span class="ui-icon i-garage" aria-hidden="true"></span><span data-copy="garage"></span><span id="nav-count" class="nav-count"></span></button>
       </nav>
-      <div class="round-indicator"><span aria-hidden="true"></span><strong id="round-label"></strong></div>
+      <div class="nav-tools">
+        <div class="round-indicator"><span aria-hidden="true"></span><strong id="round-label"></strong></div>
+        <button id="theme-switch" class="theme-switch" type="button"><span class="ui-icon i-theme" aria-hidden="true"></span><span id="theme-label"></span></button>
+      </div>
     </div>
   </header>
 
@@ -124,6 +140,7 @@
             <select id="track-select"></select>
             <p id="track-detail" class="track-detail"></p>
             <dl class="track-facts" id="track-facts"></dl>
+            <div id="track-rewards" class="track-rewards"></div>
           </section>
           <section class="panel comparison-controls">
             <div class="panel-heading"><h2 data-copy="configuration"></h2><span class="ui-icon i-garage" aria-hidden="true"></span></div>
@@ -158,7 +175,6 @@
     <button id="export-game" type="button" class="text-button" data-copy="export"></button>
   </footer>
   <div id="notice" class="notice" role="status" hidden></div>
-  <script src="game-db.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="physics.js"></script>
   <script src="showroom.js"></script>

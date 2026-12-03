@@ -18,8 +18,11 @@
   const partKey = (group, slot, id) => [group, slot, id].join('/');
   const researchParts = groups.flatMap(group => Object.entries(db[group]).flatMap(([slot, definition]) =>
     definition.options.filter(item => item.level > 0).map(item => ({
-      key: partKey(group, slot, item.id), group, slot, item,
-    }))));
+      key: partKey(group, slot, item.id), item,
+    })))).sort((a, b) => a.item.level - b.item.level);
+  const referenceBuild = physics.fromDefaults();
+  const referenceSignature = physics.signature(referenceBuild);
+  const referenceLaps = new Map();
   const exportTemplate = document.documentElement.cloneNode(true);
 
   function create(tag, className, text) {
@@ -74,7 +77,12 @@
       builds,
       trackId: tracks.has(usable.trackId) ? usable.trackId : db.tracks[0].id,
       progress: {
-        tested: Array.isArray(readProgress.tested) ? readProgress.tested.filter(id => typeof id === 'string') : [],
+        legacyRounds: Number.isSafeInteger(readProgress.legacyRounds) ? Math.max(0, readProgress.legacyRounds)
+          : Array.isArray(readProgress.tested) ? readProgress.tested.length : 0,
+        milestones: Object.fromEntries(db.tracks.map(track => {
+          const count = readProgress.milestones?.[track.id];
+          return [track.id, Number.isSafeInteger(count) && count > 0 ? count : 0];
+        })),
         unlocked: Array.isArray(readProgress.unlocked) ? readProgress.unlocked.filter(id => researchParts.some(part => part.key === id)) : [],
       },
     };
@@ -124,6 +132,27 @@
   let running;
   let latest;
 
+  function themeName() {
+    return document.documentElement.dataset.theme ?? rules.theme.default;
+  }
+
+  function applyTheme(mode, save = false) {
+    const details = rules.theme.modes[mode];
+    document.documentElement.dataset.theme = mode;
+    document.querySelector('meta[name="theme-color"]').content = details.browserTint;
+    byId('theme-label').textContent = copy[details.switchLabel];
+    byId('theme-switch').title = copy[details.switchLabel];
+    if (save) {
+      try {
+        localStorage.setItem(rules.theme.storageKey, mode);
+      } catch {}
+    }
+    if (currentPage === 'test') {
+      showResults();
+      paintTelemetry(running, running?.time ?? 0);
+    }
+  }
+
   function start() {
     document.title = copy.title;
     document.querySelectorAll('[data-copy]').forEach(node => { node.textContent = copy[node.dataset.copy]; });
@@ -136,6 +165,10 @@
     byId('track-map').setAttribute('aria-label', copy.trackMap);
     byId('speed-chart').setAttribute('aria-label', copy.speedChart);
     byId('project-name').maxLength = rules.nameLimit;
+    applyTheme(themeName());
+    byId('theme-switch').addEventListener('click', () => {
+      applyTheme(Object.keys(rules.theme.modes).find(mode => mode !== themeName()), true);
+    });
 
     for (const paint of db.paints) {
       const swatch = button('', '', () => {
@@ -150,11 +183,7 @@
       byId('paint-picker').append(swatch);
     }
     for (const view of views) {
-      const item = button(copy[view], '', () => {
-        cameraView = view;
-        showroom?.setView(view);
-        markView();
-      });
+      const item = button(copy[view], '', () => setCamera(view));
       viewsByName.set(view, item);
       byId('views').append(item);
     }
@@ -231,7 +260,7 @@
 
   function showProgress() {
     byId('nav-count').textContent = number.format(state.builds.length);
-    byId('round-label').textContent = format(copy.researchLevel, {level: state.progress.tested.length + 1});
+    byId('round-label').textContent = format(copy.researchLevel, {level: completedRounds() + 1});
     byId('research-count').textContent = state.progress.unlocked.length + ' / ' + researchParts.length;
     const bar = byId('research-ticks');
     bar.replaceChildren(...Array.from({length: rules.researchTickCount}, (_, index) =>
@@ -244,6 +273,12 @@
 
   function markView() {
     for (const [view, node] of viewsByName) node.setAttribute('aria-pressed', String(view === cameraView));
+  }
+
+  function setCamera(view) {
+    cameraView = view;
+    showroom?.setView(view);
+    markView();
   }
 
   function showDraft() {
@@ -303,6 +338,8 @@
       const part = physics.option(group, key, draft[group][key]);
       const row = button('', 'category-button', () => {
         activeSlots[group] = key;
+        const view = group === 'body' && rules.showroom.categoryViews[key];
+        if (view) setCamera(view);
         showCategory();
       });
       row.dataset.slot = key;
@@ -363,7 +400,12 @@
         const delta = item.price - current.price;
         trades.append(create('span', 'part-trade mono', format(copy.costDelta, {delta: sign(delta) + credit(Math.abs(delta))})));
       }
-      if (locked || expensive) trades.append(create('span', 'part-trade', locked ? copy.unlocksAfter : copy.overBudget));
+      if (locked) {
+        const track = db.tracks.find(track => track.research === item.research);
+        trades.append(create('span', 'part-trade', format(copy.unlocksAfter, {track: track.name})));
+      } else if (expensive) {
+        trades.append(create('span', 'part-trade', copy.overBudget));
+      }
       if (trades.childNodes.length) card.append(trades);
       return card;
     }));
@@ -497,6 +539,30 @@
     return problem(a) || (b ? problem(b) : '');
   }
 
+  function bestTime(track) {
+    return Math.min(...state.builds.map(record => record.records[track.id]?.time ?? Infinity));
+  }
+
+  function referenceLap(track) {
+    if (!referenceLaps.has(track.id)) referenceLaps.set(track.id, physics.simulate(referenceBuild, track));
+    return referenceLaps.get(track.id);
+  }
+
+  function completedRounds() {
+    return state.progress.legacyRounds + Object.values(state.progress.milestones).reduce((sum, count) => sum + count, 0);
+  }
+
+  function researchGoal(track, previous = bestTime(track)) {
+    const progress = state.progress;
+    const rewards = researchParts.filter(part => part.item.research === track.research &&
+      !progress.unlocked.includes(part.key)).slice(0, rules.unlocksPerRound);
+    if (!rewards.length) return null;
+    const ratios = rules.researchTargetRatios;
+    const ratio = ratios[Math.min(progress.milestones[track.id], ratios.length - 1)];
+    const milestone = Math.floor(referenceLap(track).time * ratio * 1000);
+    return {rewards, milliseconds: Math.min(milestone, Math.round(previous * 1000) - 1)};
+  }
+
   function showTest() {
     const track = tracks.get(state.trackId);
     const options = [['draft', format(copy.draft, {name: state.draft.name})], ...state.builds.map(record => [record.id, record.build.name])];
@@ -506,11 +572,20 @@
     byId('track-name').textContent = track.name;
     byId('track-type').textContent = track.type;
     byId('track-detail').textContent = track.detail;
+    const goal = researchGoal(track);
     byId('track-facts').replaceChildren(
       label(copy.trackLength, (track.length / 1000).toFixed(2), copy.trackDistanceUnit, ''),
       label(copy.trackSurface, track.surface, '', ''),
-      label(copy.trackTarget, elapsed(track.target), '', ''),
     );
+    if (goal) byId('track-facts').append(label(copy.trackTarget, elapsed(goal.milliseconds / 1000), '', 'track-target'));
+    const rewards = byId('track-rewards');
+    if (goal) {
+      const names = create('ul');
+      names.append(...goal.rewards.map(part => create('li', '', part.item.name)));
+      rewards.replaceChildren(create('strong', '', copy.trackRewards), names);
+    } else {
+      rewards.textContent = copy.trackResearchComplete;
+    }
     const message = running ? '' : compareProblem();
     showWarning('test-warning', message);
     const runButton = byId('start-test');
@@ -526,14 +601,15 @@
     const track = tracks.get(state.trackId);
     const entries = replay?.entries ?? latest?.entries ?? [];
     const positions = entries.map(entry => drawing.replayAt(entry.result, replay ? time : entry.result.time));
-    drawing.trackMap(byId('track-map'), track, positions, rules.seriesColors);
-    drawing.speedChart(byId('speed-chart'), track, entries, replay ? positions : [], rules.seriesColors);
-    const best = Math.min(...state.builds.map(record => record.records[track.id]?.time ?? Infinity));
+    const mode = themeName();
+    const {seriesColors} = rules.theme.modes[mode];
+    drawing.trackMap(byId('track-map'), track, positions, seriesColors, mode);
+    drawing.speedChart(byId('speed-chart'), track, entries, replay ? positions : [], seriesColors, mode);
     const telemetry = byId('circuit-telemetry');
     const values = [
       [copy.lap, elapsed(entries.length ? Math.min(time, entries[0].result.time) : undefined), ''],
       [copy.currentSpeed, positions.length ? number.format(Math.round(positions[0].speed * rules.physics.speedScale)) : '—', copy.speedUnit],
-      [copy.bestForTrack, elapsed(best), ''],
+      [copy.bestForTrack, elapsed(bestTime(track)), ''],
     ];
     if (!replay && latest) values[0][1] = elapsed(latest.entries[0].result.time);
     if (entries.length > 1 && replay) {
@@ -546,31 +622,22 @@
     }
   }
 
-  function research(entry, track) {
+  function research(track, time, previous) {
     const progress = state.progress;
-    const key = track.id + ':' + physics.signature(entry.build);
-    if (progress.tested.includes(key)) return {message: copy.knownSetup, items: []};
-    const round = progress.tested.push(key);
-    const eligible = researchParts.filter(part => !progress.unlocked.includes(part.key) &&
-      round >= rules.researchGates[part.item.level]);
-    let priority = track.research;
-    if (entry.result.time > track.target) {
-      priority = entry.result.minimum / entry.result.peak < rules.researchSlowCornerRatio ? 'grip' : 'balance';
+    const goal = researchGoal(track, previous);
+    if (!goal) {
+      const message = progress.unlocked.length === researchParts.length ? copy.allUnlocked : copy.trackResearchComplete;
+      return {message, items: []};
     }
-    const selected = [];
-    const score = part => (part.item.research === priority ? rules.researchAffinity : 0) - part.item.level;
-    eligible.sort((a, b) => score(b) - score(a));
-    for (const part of eligible) {
-      if (selected.length >= rules.unlocksPerRound) break;
-      if (selected.some(other => part.slot === other.slot)) continue;
-      selected.push(part);
+    const miss = Math.round(time * 1000) - goal.milliseconds;
+    if (miss > 0) {
+      return {message: format(copy.targetMissed, {target: elapsed(goal.milliseconds / 1000), delta: (miss / 1000).toFixed(3)}), items: []};
     }
-    progress.unlocked.push(...selected.map(part => part.key));
+    progress.milestones[track.id]++;
+    progress.unlocked.push(...goal.rewards.map(part => part.key));
     return {
-      message: selected.length ? format(copy.roundResult, {level: round})
-        : progress.unlocked.length === researchParts.length ? copy.allUnlocked
-        : format(copy.roundResult, {level: round}),
-      items: selected.map(part => part.item.name),
+      message: format(copy.roundResult, {level: completedRounds()}),
+      items: goal.rewards.map(part => part.item.name),
     };
   }
 
@@ -585,7 +652,9 @@
     showTest();
     requestAnimationFrame(() => {
       try {
-        running.entries = builds.map(build => ({build, result: physics.simulate(build, track)}));
+        running.entries = builds.map(build => ({
+          build, result: physics.signature(build) === referenceSignature ? referenceLap(track) : physics.simulate(build, track),
+        }));
         if (running.entries.some(entry => !Number.isFinite(entry.result.time))) throw new Error('Invalid lap time');
       } catch (error) {
         console.error(error);
@@ -615,12 +684,13 @@
     const {track, entries, frame} = running;
     cancelAnimationFrame(frame);
     running = undefined;
+    const completed = research(track, Math.min(...entries.map(entry => entry.result.time)), bestTime(track));
     for (const entry of entries) {
       const {record} = savedCar(entry.build);
       const {sample, ...result} = entry.result;
       if (!record.records[track.id] || result.time < record.records[track.id].time) record.records[track.id] = result;
     }
-    latest = {entries, research: research(entries[0], track)};
+    latest = {entries, research: completed};
     persist();
     showProgress();
     if (currentPage === 'test') showTest();
@@ -633,12 +703,13 @@
     panel.hidden = !latest;
     if (!latest) return;
     const {entries} = latest;
+    const {seriesColors} = rules.theme.modes[themeName()];
     const delta = entries.length > 1 ? entries[1].result.time - entries[0].result.time : null;
     byId('result-delta').textContent = delta === null ? '' : Math.round(Math.abs(delta) * 1000) === 0 ? copy.tied
       : format(copy.advantage, {name: entries[delta > 0 ? 0 : 1].build.name, delta: Math.abs(delta).toFixed(3)});
     byId('result-grid').replaceChildren(...entries.map(({build, result}, index) => {
       const card = create('article', 'result-card');
-      card.style.setProperty('--series', rules.seriesColors[index]);
+      card.style.setProperty('--series', seriesColors[index]);
       const title = create('h3');
       title.append(create('i', 'series-dot'), document.createTextNode(build.name));
       const stats = create('dl', 'result-stats');

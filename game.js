@@ -178,12 +178,13 @@
   let currentGroup = groups[0];
   const activeSlots = Object.fromEntries(groups.map(group => [group, Object.keys(db[group])[0]]));
   const garageSelection = new Set();
+  let garageCompareMode = false;
   const importedVehicles = new Map();
   let testSelection = ['draft'];
   let nextImportedId = 1;
   let importing;
   let running;
-  let latest;
+  const latest = new Map();
   let pendingLoad;
   let pendingDelete;
   let specBubble;
@@ -279,7 +280,13 @@
     });
     name.addEventListener('keydown', event => { if (event.key === 'Enter') name.blur(); });
     byId('save-vehicle').addEventListener('click', saveDraft);
-    byId('test-draft').addEventListener('click', () => prepare('draft', ...testSelection));
+    byId('test-draft').addEventListener('click', () => {
+      const key = buildIdentity(state.draft);
+      const comparisons = selectedTestVehicles().filter(({build}) => buildIdentity(build) !== key);
+      prepare('draft', ...comparisons.map(vehicle => vehicle.id));
+      run();
+    });
+    byId('garage-compare-mode').addEventListener('click', () => setGarageCompareMode(!garageCompareMode));
     byId('garage-compare').addEventListener('click', openGarageComparison);
     setOptions('garage-sort', db.garage.sorts.map(sort => [sort.id, sort.name]), state.garageSort, false);
     setTrackOptions('garage-sort-track', state.garageTrack);
@@ -296,13 +303,19 @@
     byId('garage-load').addEventListener('close', settleLoad);
     byId('garage-comparison').addEventListener('close', settleComparison);
     byId('garage-delete').addEventListener('close', settleDelete);
-    byId('track-select').addEventListener('change', event => {
-      state.trackId = event.target.value;
-      persist();
-      latest = undefined;
-      showTest();
+    byId('track-select').addEventListener('change', event => selectTestTrack(event.target.value));
+    byId('test-vehicle-picker').addEventListener('click', event => {
+      const menu = byId('test-vehicle-menu');
+      setVehiclePicker(menu.hidden);
+      if (!menu.hidden && event.detail === 0) menu.querySelector('button')?.focus({preventScroll: true});
     });
-    byId('test-vehicle-picker').addEventListener('change', event => addTestVehicle(event.target.value));
+    byId('test-vehicle-menu').addEventListener('scroll', () => hideSpecBubble(), {passive: true});
+    byId('test-vehicle-choices').addEventListener('focusout', event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setVehiclePicker(false);
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!byId('test-vehicle-menu').hidden && !byId('test-vehicle-choices').contains(event.target)) setVehiclePicker(false);
+    });
     const vehicleFiles = byId('vehicle-files');
     byId('import-vehicles').addEventListener('click', () => vehicleFiles.click());
     vehicleFiles.addEventListener('change', () => {
@@ -310,14 +323,24 @@
       vehicleFiles.value = '';
       if (files.length) importVehicleFiles(files);
     });
-    byId('start-test').addEventListener('click', run);
+    byId('start-test').addEventListener('click', () => run());
+    byId('start-all-tests').addEventListener('click', () => run(true));
     byId('skip-replay').addEventListener('click', () => { if (running?.entries) finish(); });
     byId('export-game').addEventListener('click', exportSingleFile);
     window.addEventListener('hashchange', restorePage);
     window.addEventListener('resize', positionSpecBubble);
     window.addEventListener('scroll', positionSpecBubble, {passive: true});
     window.addEventListener('keydown', event => {
-      if (event.key === 'Escape') hideSpecBubble();
+      if (event.key !== 'Escape') return;
+      hideSpecBubble();
+      if (currentPage === 'garage' && garageCompareMode && !byId('garage-comparison').open) {
+        setGarageCompareMode(false);
+        byId('garage-compare-mode').focus({preventScroll: true});
+      }
+      if (currentPage === 'test' && !byId('test-vehicle-menu').hidden) {
+        setVehiclePicker(false);
+        byId('test-vehicle-picker').focus({preventScroll: true});
+      }
     });
     const resize = new ResizeObserver(() => {
       if (currentPage === 'test') paintTelemetry(running, running?.time ?? 0);
@@ -342,6 +365,8 @@
 
   function showPage(page) {
     hideSpecBubble();
+    if (currentPage === 'garage' && page !== 'garage') setGarageCompareMode(false);
+    if (currentPage === 'test' && page !== 'test') setVehiclePicker(false);
     currentPage = page;
     for (const target of pages) byId(target).hidden = target !== page;
     document.querySelectorAll('.navigation [data-page-link]').forEach(node => {
@@ -660,8 +685,12 @@
 
   function rankGarage(records, order, trackId) {
     if (order === 'release') return records;
+    if (order === 'price' || order === 'price-desc') {
+      const direction = order === 'price' ? 1 : -1;
+      return records.map(record => ({record, price: physics.price(record.build)}))
+        .sort((a, b) => direction * (a.price - b.price)).map(entry => entry.record);
+    }
     return records.map(record => {
-      if (order === 'price') return {record, rank: 0, value: physics.price(record.build)};
       const lap = record.records[trackId];
       const earlier = record.previousRecords[trackId];
       return {record, rank: lap ? 0 : earlier ? 1 : 2, value: lap?.time ?? earlier?.time ?? Infinity};
@@ -680,21 +709,20 @@
 
   function paintNextPhoto() {
     photoFrame = 0;
-    const job = photoQueue.shift();
+    let job = photoQueue.shift();
+    while (job && (!job.figure.isConnected || job.page !== currentPage)) job = photoQueue.shift();
     if (!job) return;
-    if (job.figure.isConnected && currentPage === 'garage') {
-      if (!photoCache.has(job.key)) {
-        let image;
-        try {
-          image = studioArt.capture(job.build);
-        } catch (error) {
-          console.error(error);
-        }
-        photoCache.set(job.key, image ?? null);
-        if (photoCache.size > rules.showroom.captureCache) photoCache.delete(photoCache.keys().next().value);
+    if (!photoCache.has(job.key)) {
+      let image;
+      try {
+        image = studioArt.capture(job.build);
+      } catch (error) {
+        console.error(error);
       }
-      putPhoto(job, photoCache.get(job.key));
+      photoCache.set(job.key, image ?? null);
+      if (photoCache.size > rules.showroom.captureCache) photoCache.delete(photoCache.keys().next().value);
     }
+    putPhoto(job, photoCache.get(job.key));
     if (photoQueue.length) photoFrame = requestAnimationFrame(paintNextPhoto);
   }
 
@@ -703,7 +731,7 @@
     if (!photoFrame) photoFrame = requestAnimationFrame(paintNextPhoto);
   }
 
-  function garagePhoto(build) {
+  function garagePhoto(build, preview = false) {
     const figure = create('figure', 'stage garage-shot');
     figure.style.aspectRatio = rules.showroom.captureWidth + '/' + rules.showroom.captureHeight;
     const floor = create('div', 'stage-floor');
@@ -714,10 +742,10 @@
     image.decoding = 'async';
     const status = create('figcaption', 'shot-status', copy.garageShotLoading);
     figure.append(floor, image, status);
-    const job = {build, figure, image, status, key: studioArt.photoKey(build)};
+    const job = {build, figure, image, status, key: studioArt.photoKey(build), page: preview ? 'test' : 'garage'};
     if (photoCache.has(job.key)) {
       putPhoto(job, photoCache.get(job.key));
-    } else if ('IntersectionObserver' in window) {
+    } else if (!preview && 'IntersectionObserver' in window) {
       photoJobs.set(figure, job);
       photoObserver ??= new IntersectionObserver(entries => {
         for (const entry of entries) {
@@ -736,6 +764,7 @@
   function hideSpecBubble(card = specAnchor) {
     if (!specAnchor || card !== specAnchor) return;
     clearTimeout(specBubbleTimer);
+    if (specBubble.classList.contains('vehicle-profile-bubble')) specAnchor.removeAttribute('aria-describedby');
     specAnchor = undefined;
     specBubble.hidden = true;
   }
@@ -778,21 +807,39 @@
     specBubble.style.setProperty('--bubble-arrow', arrow + 'px');
   }
 
-  function showSpecBubble(card, specs) {
+  function showBubble(anchor, content, profile = false) {
     if (!specBubble) {
       specBubble = create('div', 'garage-spec-bubble');
-      specBubble.setAttribute('aria-hidden', 'true');
+      specBubble.id = 'vehicle-info-bubble';
       specBubble.addEventListener('pointerenter', () => clearTimeout(specBubbleTimer));
       specBubble.addEventListener('pointerleave', () => scheduleSpecBubbleHide(specAnchor));
       document.body.append(specBubble);
     }
+    if (specAnchor !== anchor) hideSpecBubble();
     clearTimeout(specBubbleTimer);
-    specAnchor = card;
-    const list = create('dl', 'garage-spec-grid');
-    list.append(...Array.from(specs.children, row => row.cloneNode(true)));
-    specBubble.replaceChildren(create('p', 'garage-spec-bubble-title', copy.vehicleSpecs), list);
+    specAnchor = anchor;
+    specBubble.classList.toggle('vehicle-profile-bubble', profile);
+    specBubble.setAttribute('aria-hidden', String(!profile));
+    if (profile) anchor.setAttribute('aria-describedby', specBubble.id);
+    specBubble.replaceChildren(...content);
     specBubble.hidden = false;
     positionSpecBubble();
+  }
+
+  function showSpecBubble(card, specs) {
+    const list = create('dl', 'garage-spec-grid');
+    list.append(...Array.from(specs.children, row => row.cloneNode(true)));
+    showBubble(card, [create('p', 'garage-spec-bubble-title', copy.vehicleSpecs), list]);
+  }
+
+  function showVehicleProfile(anchor, build) {
+    if (specAnchor === anchor) return clearTimeout(specBubbleTimer);
+    const profile = create('article', 'panel garage-card');
+    profile.style.setProperty('--car-color', physics.paintOf(build.paint).color);
+    const specs = create('dl', 'garage-spec-grid garage-spec-preview');
+    specs.append(...specRows(build, true));
+    profile.append(garagePhoto(build, true), garageHeading(build), specs);
+    showBubble(anchor, [profile], true);
   }
 
   function deleteFromGarage(record) {
@@ -846,23 +893,44 @@
     };
   }
 
+  function setGarageCompareMode(active) {
+    if (active === garageCompareMode) return;
+    hideSpecBubble();
+    garageCompareMode = active;
+    if (!active) garageSelection.clear();
+    updateGarageSelection();
+  }
+
   function updateGarageSelection() {
-    const count = garageSelection.size;
-    const maximum = db.garage.compareCount;
-    byId('garage-compare-label').textContent = format(copy.garageCompare, {count, maximum});
-    byId('garage-compare').disabled = count !== maximum;
+    const minimum = db.garage.compareMinimum;
+    const mode = byId('garage-compare-mode');
+    mode.disabled = state.builds.length < minimum;
+    if (mode.disabled) {
+      garageCompareMode = false;
+      garageSelection.clear();
+    }
+    byId('garage').classList.toggle('garage-selecting', garageCompareMode);
+    mode.setAttribute('aria-pressed', String(garageCompareMode));
+    byId('garage-compare-label').textContent = garageCompareMode ? copy.cancelGarageCompare : copy.garageCompare;
+    const complete = byId('garage-compare');
+    complete.hidden = !garageCompareMode || garageSelection.size < minimum;
+    complete.textContent = format(copy.compareSelected, {count: garageSelection.size});
     for (const control of byId('garage-content').querySelectorAll('[data-compare-car]')) {
-      control.checked = garageSelection.has(control.dataset.compareCar);
-      control.disabled = count === maximum && !control.checked;
+      control.hidden = !garageCompareMode;
+      control.setAttribute('aria-pressed', String(garageSelection.has(control.dataset.compareCar)));
+      for (const actions of control.parentElement.querySelectorAll('.garage-buttons, .garage-spec-toggle')) {
+        actions.inert = garageCompareMode;
+      }
     }
   }
 
   function openGarageComparison() {
-    if (garageSelection.size !== db.garage.compareCount) return;
+    if (!garageCompareMode || garageSelection.size < db.garage.compareMinimum) return;
     const dialog = byId('garage-comparison');
     if (dialog.open) return;
     hideSpecBubble();
     const records = [...garageSelection].map(id => state.builds.find(record => record.id === id));
+    sizeComparisonTable(byId('garage-comparison-table'), records.length);
     const heading = create('tr');
     heading.append(...[copy.vehicleSpecs, ...records.map(({build}) => build.name)].map(name => {
       const cell = create('th', '', name);
@@ -886,12 +954,17 @@
       }));
       return row;
     }));
+    const limit = records.length > rules.maxTestVehicles;
+    byId('compare-on-track').disabled = limit;
+    byId('garage-compare-limit').hidden = !limit;
+    byId('garage-compare-limit').textContent = format(copy.testVehicleLimit, {maximum: rules.maxTestVehicles});
     dialog.returnValue = 'cancel';
     dialog.showModal();
   }
 
   function settleComparison() {
-    if (byId('garage-comparison').returnValue === 'test' && garageSelection.size === db.garage.compareCount) {
+    if (byId('garage-comparison').returnValue === 'test' && garageSelection.size >= db.garage.compareMinimum &&
+        garageSelection.size <= rules.maxTestVehicles) {
       prepare(...garageSelection);
     }
   }
@@ -903,7 +976,7 @@
     garageSelection.delete(id);
     const key = buildIdentity(record.build);
     running?.discarded.add(key);
-    if (latest?.entries.some(entry => !entry.imported && buildIdentity(entry.build) === key)) latest = undefined;
+    if ([...latest.values()].some(lap => lap.entries.some(entry => !entry.imported && buildIdentity(entry.build) === key))) latest.clear();
     if (testSelection.includes(id)) {
       testSelection = testSelection.filter(entry => entry !== id);
       if (!testSelection.length) testSelection.push('draft');
@@ -927,14 +1000,19 @@
     announce(format(copy.removedVehicle, {name: record.build.name}));
   }
 
-  function garageCard(record) {
-    const {build} = record;
+  function garageHeading(build) {
     const engine = physics.option('parts', 'engine', build.parts.engine);
-    const card = create('article', 'panel garage-card');
-    card.style.setProperty('--car-color', physics.paintOf(build.paint).color);
     const info = create('div', 'garage-card-heading');
     info.append(create('h3', '', build.name), create('p', 'garage-meta', engine.name),
       create('strong', 'garage-cost mono', credit(physics.price(build))));
+    return info;
+  }
+
+  function garageCard(record) {
+    const {build} = record;
+    const card = create('article', 'panel garage-card');
+    card.style.setProperty('--car-color', physics.paintOf(build.paint).color);
+    const info = garageHeading(build);
     const records = create('dl', 'garage-records');
     for (const track of db.tracks) {
       const {time, historic} = garageLap(record, track.id);
@@ -958,7 +1036,7 @@
     };
     showSpecs(false);
     card.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'mouse' && specs.hidden) showSpecBubble(card, specs);
+      if (event.pointerType === 'mouse' && !garageCompareMode && specs.hidden) showSpecBubble(card, specs);
     });
     card.addEventListener('pointerleave', event => {
       if (event.pointerType === 'mouse') scheduleSpecBubbleHide(card);
@@ -972,23 +1050,20 @@
       hideSpecBubble(card);
       showSpecs(specs.hidden);
     });
-    const compare = create('label', 'garage-compare-choice');
-    const checkbox = create('input');
-    checkbox.type = 'checkbox';
-    checkbox.dataset.compareCar = record.id;
-    checkbox.setAttribute('aria-label', format(copy.garageSelectVehicle, {name: build.name}));
-    checkbox.addEventListener('change', () => {
-      if (!checkbox.checked) garageSelection.delete(record.id);
-      else if (garageSelection.size < db.garage.compareCount) garageSelection.add(record.id);
+    const compare = button('', 'garage-card-select', () => {
+      if (!garageCompareMode) return;
+      if (garageSelection.has(record.id)) garageSelection.delete(record.id);
+      else garageSelection.add(record.id);
       updateGarageSelection();
     });
-    compare.append(checkbox, create('span', '', copy.garageSelect));
+    compare.dataset.compareCar = record.id;
+    compare.setAttribute('aria-label', format(copy.garageSelectVehicle, {name: build.name}));
     const actions = create('div', 'garage-buttons');
     actions.append(button(copy.load, 'button secondary', () => requestLoad(record)),
       button(copy.test, 'button secondary', () => prepare(record.id)),
       button(copy.exportVehicle, 'button secondary', () => exportVehicle(build)),
       button(copy.removeVehicle, 'button danger', () => deleteFromGarage(record)));
-    card.append(garagePhoto(build), info, compare, data, actions);
+    card.append(garagePhoto(build), info, data, actions, compare);
     return card;
   }
 
@@ -1043,7 +1118,7 @@
   function prepare(...ids) {
     if (!running) {
       testSelection = [...new Set(ids)].slice(0, rules.maxTestVehicles);
-      latest = undefined;
+      latest.clear();
     }
     navigate('test');
   }
@@ -1075,17 +1150,38 @@
     setSelect(id, categories, selected, disabled);
   }
 
+  function selectTestTrack(id) {
+    if (running || id === state.trackId || !tracks.has(id)) return;
+    state.trackId = id;
+    persist();
+    showTest();
+  }
+
+  function sizeComparisonTable(table, count) {
+    table.style.setProperty('--vehicle-columns', String(count));
+    table.classList.toggle('is-wide', count > db.garage.compareMinimum);
+  }
+
+  function setVehiclePicker(open) {
+    const trigger = byId('test-vehicle-picker');
+    const expanded = open && !trigger.disabled;
+    byId('test-vehicle-menu').hidden = !expanded;
+    trigger.setAttribute('aria-expanded', String(expanded));
+    if (!expanded) hideSpecBubble();
+  }
+
   function addTestVehicle(id) {
     const candidate = testVehicles().find(vehicle => vehicle.id === id);
     if (!candidate || running || importing || testSelection.length >= rules.maxTestVehicles) return;
     const key = buildIdentity(candidate.build);
     if (selectedTestVehicles().some(({build}) => buildIdentity(build) === key)) {
-      byId('test-vehicle-picker').value = '';
       return announce(copy.sameCar);
     }
     testSelection.push(candidate.id);
-    latest = undefined;
+    latest.clear();
     showTest();
+    const picker = byId('test-vehicle-picker');
+    (picker.disabled ? byId('start-test') : picker).focus({preventScroll: true});
   }
 
   function showLineup() {
@@ -1106,7 +1202,7 @@
       name.append(dot, document.createTextNode(label));
       const remove = button(copy.removeTestVehicle, 'text-button', () => {
         testSelection = testSelection.filter(vehicle => vehicle !== id);
-        latest = undefined;
+        latest.clear();
         showTest();
         byId('test-vehicle-picker').focus({preventScroll: true});
       });
@@ -1116,8 +1212,20 @@
       return row;
     }));
     byId('test-lineup-count').textContent = format(copy.testLineupCount, {count: selected.length, maximum: rules.maxTestVehicles});
-    setOptions('test-vehicle-picker', [['', copy.chooseTestVehicle], ...choices.map(vehicle => [vehicle.id, vehicle.label])], '',
-      busy || !choices.length || selected.length >= rules.maxTestVehicles);
+    const picker = byId('test-vehicle-picker');
+    picker.disabled = busy || !choices.length || selected.length >= rules.maxTestVehicles;
+    setVehiclePicker(false);
+    byId('test-vehicle-menu').replaceChildren(...choices.map(vehicle => {
+      const row = button(vehicle.label, 'test-vehicle-option', () => addTestVehicle(vehicle.id));
+      if (vehicle.fileName) row.title = vehicle.fileName;
+      row.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') showVehicleProfile(row, vehicle.build);
+      });
+      row.addEventListener('pointerleave', () => scheduleSpecBubbleHide(row));
+      row.addEventListener('focus', () => showVehicleProfile(row, vehicle.build));
+      row.addEventListener('blur', () => scheduleSpecBubbleHide(row));
+      return row;
+    }));
     const importer = byId('import-vehicles');
     importer.disabled = busy;
     importer.textContent = importing ? copy.importingVehicles : copy.importVehicles;
@@ -1158,6 +1266,15 @@
     return {rewards, milliseconds: Math.min(milestone, Math.round(previous * 1000) - 1)};
   }
 
+  function showBatchProgress() {
+    const note = byId('batch-progress');
+    const circuit = running?.calculating;
+    note.hidden = !circuit || running.circuitCount < 2;
+    if (!note.hidden) note.textContent = format(copy.calculatingTrack, {
+      current: running.results.size + 1, total: running.circuitCount, track: circuit.name,
+    });
+  }
+
   function showTest() {
     const track = tracks.get(state.trackId);
     setTrackOptions('track-select', track.id, Boolean(running));
@@ -1194,15 +1311,19 @@
     const runButton = byId('start-test');
     runButton.lastElementChild.textContent = running ? copy.running : copy.run;
     runButton.disabled = Boolean(running || importing || message);
+    byId('start-all-tests').disabled = runButton.disabled;
+    showBatchProgress();
     byId('skip-replay').hidden = !running?.entries;
-    byId('chart-empty').hidden = Boolean(running?.entries || latest);
+    byId('chart-empty').hidden = Boolean(running?.entries || latest.has(track.id));
+    byId('chart-empty').textContent = running ? copy.running : copy.noRun;
     showResults();
     paintTelemetry(running, running?.time ?? 0);
   }
 
   function paintTelemetry(replay, time) {
     const track = tracks.get(state.trackId);
-    const entries = replay?.entries ?? latest?.entries ?? [];
+    const outcome = latest.get(track.id);
+    const entries = replay?.entries ?? outcome?.entries ?? [];
     const positions = entries.map(entry => drawing.replayAt(entry.result, replay ? time : entry.result.time));
     const mode = themeName();
     const {seriesColors} = rules.theme.modes[mode];
@@ -1214,7 +1335,7 @@
       [copy.currentSpeed, positions.length ? number.format(Math.round(positions[0].speed * rules.physics.speedScale)) : '—', copy.speedUnit],
       [copy.bestForTrack, elapsed(bestTime(track)), ''],
     ];
-    if (!replay && latest) values[0][1] = elapsed(latest.entries[0].result.time);
+    if (!replay && outcome) values[0][1] = elapsed(outcome.entries[0].result.time);
     if (entries.length > 1 && replay) {
       values[1] = [copy.currentSpeed, positions.map(at => number.format(Math.round(at.speed * rules.physics.speedScale))).join(' / '), copy.speedUnit];
     }
@@ -1244,28 +1365,34 @@
     };
   }
 
-  async function run() {
+  async function run(allTracks = false) {
     if (running || importing) return;
     const vehicles = selectedTestVehicles();
     const message = compareProblem(vehicles);
     if (message) return announce(message);
     const track = tracks.get(state.trackId);
+    const circuits = allTracks ? [...tracks.values()] : [track];
     const setups = vehicles.map(vehicle => ({...vehicle, build: physics.fromDefaults(vehicle.build)}));
-    running = {track, time: 0, discarded: new Set()};
-    latest = undefined;
+    running = {time: 0, calculating: circuits[0], circuitCount: circuits.length, results: new Map(), discarded: new Set()};
+    latest.clear();
     showTest();
-    const calculated = new Map();
-    const entries = [];
     try {
-      for (const vehicle of setups) {
-        const configuration = physics.signature(vehicle.build);
-        if (!calculated.has(configuration)) {
-          await new Promise(resolve => requestAnimationFrame(resolve));
-          const result = configuration === referenceSignature ? referenceLap(track) : physics.simulate(vehicle.build, track);
-          if (!Number.isFinite(result.time)) throw new Error('Invalid lap time');
-          calculated.set(configuration, result);
+      for (const circuit of circuits) {
+        running.calculating = circuit;
+        showBatchProgress();
+        const calculated = new Map();
+        const entries = [];
+        for (const vehicle of setups) {
+          const configuration = physics.signature(vehicle.build);
+          if (!calculated.has(configuration)) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const result = configuration === referenceSignature ? referenceLap(circuit) : physics.simulate(vehicle.build, circuit);
+            if (!Number.isFinite(result.time)) throw new Error('Invalid lap time');
+            calculated.set(configuration, result);
+          }
+          entries.push({...vehicle, result: calculated.get(configuration)});
         }
-        entries.push({...vehicle, result: calculated.get(configuration)});
+        running.results.set(circuit.id, entries);
       }
     } catch (error) {
       console.error(error);
@@ -1273,56 +1400,112 @@
       if (currentPage === 'test') showTest();
       return announce(copy.simulationError);
     }
-    running.entries = entries;
-    running.total = Math.max(...entries.map(entry => entry.result.time));
+    running.calculating = undefined;
+    running.entries = running.results.get(track.id);
+    running.total = Math.max(...running.entries.map(entry => entry.result.time));
     running.duration = physics.clamp(running.total / rules.replayScale, rules.replayMinimum, rules.replayMaximum) * 1000;
-    running.start = performance.now();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-    if (currentPage === 'test') showTest();
+    running.played = 0;
+    if (currentPage === 'test') {
+      showTest();
+      byId('circuit-view').scrollIntoView({block: 'nearest'});
+    }
     running.frame = requestAnimationFrame(advance);
   }
 
   function advance(now) {
-    if (!running) return;
-    const phase = physics.clamp((now - running.start) / running.duration, 0, 1);
-    if (phase === 1) return finish();
-    running.time = phase * running.total;
-    if (currentPage === 'test') paintTelemetry(running, running.time);
+    if (!running?.entries) return;
+    if (!document.hidden) {
+      running.played += Math.min(now - (running.lastFrame ?? now), rules.replayFrameLimit);
+      const phase = physics.clamp(running.played / running.duration, 0, 1);
+      if (phase === 1) return finish();
+      running.time = phase * running.total;
+      if (currentPage === 'test') paintTelemetry(running, running.time);
+    }
+    running.lastFrame = document.hidden ? undefined : now;
     running.frame = requestAnimationFrame(advance);
   }
 
   function finish() {
-    const {track, entries, frame, discarded} = running;
+    const {results, frame, discarded} = running;
     cancelAnimationFrame(frame);
     running = undefined;
-    const local = entries.filter(entry => !entry.imported);
-    let completed;
-    if (local.length) {
-      const time = Math.min(...local.map(entry => entry.result.time));
-      const previous = bestTime(track);
-      completed = research(track, time, previous);
-      if (time < previous) state.bestTimes[track.id] = time;
-      for (const entry of local) {
-        if (discarded.has(buildIdentity(entry.build))) continue;
-        const {record} = savedCar(entry.build);
-        const {sample, ...result} = entry.result;
-        if (!record.records[track.id] || result.time < record.records[track.id].time) record.records[track.id] = result;
+    let localTest = false;
+    for (const [id, entries] of results) {
+      const track = tracks.get(id);
+      const local = entries.filter(entry => !entry.imported);
+      let completed;
+      if (local.length) {
+        localTest = true;
+        const time = Math.min(...local.map(entry => entry.result.time));
+        const previous = bestTime(track);
+        completed = research(track, time, previous);
+        if (time < previous) state.bestTimes[id] = time;
+        for (const entry of local) {
+          if (discarded.has(buildIdentity(entry.build))) continue;
+          const {record} = savedCar(entry.build);
+          const {sample, ...result} = entry.result;
+          if (!record.records[id] || result.time < record.records[id].time) record.records[id] = result;
+        }
       }
-      persist();
+      latest.set(id, {entries, research: completed});
     }
-    latest = {entries, research: completed};
+    if (localTest) persist();
     showProgress();
     if (currentPage === 'test') showTest();
     if (currentPage === 'garage') showGarage();
     if (currentPage === 'workshop') showDraft();
   }
 
+  function showBatchResults(seriesColors) {
+    const panel = byId('batch-results');
+    panel.hidden = latest.size < 2;
+    if (panel.hidden) return;
+    const table = byId('batch-result-table');
+    const {entries: vehicles} = latest.values().next().value;
+    sizeComparisonTable(table, vehicles.length);
+    const head = create('thead');
+    const heading = create('tr');
+    const trackColumn = create('th', '', copy.track);
+    trackColumn.scope = 'col';
+    heading.append(trackColumn, ...vehicles.map(({label}, index) => {
+      const cell = create('th');
+      cell.scope = 'col';
+      cell.style.setProperty('--series', seriesColors[index]);
+      const dot = create('i', 'series-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      cell.append(dot, document.createTextNode(label));
+      return cell;
+    }));
+    head.append(heading);
+    const body = create('tbody');
+    for (const [id, {entries}] of latest) {
+      const row = create('tr');
+      const header = create('th');
+      header.scope = 'row';
+      const detail = button(tracks.get(id).name, 'text-button', () => {
+        selectTestTrack(id);
+        byId('test-results-title').focus({preventScroll: true});
+      });
+      detail.setAttribute('aria-pressed', String(id === state.trackId));
+      header.append(detail);
+      const times = entries.map(entry => Math.round(entry.result.time * 1000));
+      const fastest = Math.min(...times);
+      row.append(header, ...times.map(time => create('td', time === fastest ? 'mono fastest-lap' : 'mono', elapsed(time / 1000))));
+      body.append(row);
+    }
+    table.replaceChildren(head, body);
+  }
+
   function showResults() {
     const panel = byId('test-results');
-    panel.hidden = !latest;
-    if (!latest) return;
-    const {entries} = latest;
+    const outcome = latest.get(state.trackId);
+    panel.hidden = !outcome;
+    if (!outcome) return;
+    const {entries} = outcome;
     const {seriesColors} = rules.theme.modes[themeName()];
+    showBatchResults(seriesColors);
+    byId('test-results-title').textContent = latest.size > 1
+      ? format(copy.trackResults, {track: tracks.get(state.trackId).name}) : copy.results;
     const ranked = entries.map((entry, index) => ({...entry, index, milliseconds: Math.round(entry.result.time * 1000)}))
       .sort((a, b) => a.milliseconds - b.milliseconds);
     const [fastest, second] = ranked;
@@ -1359,9 +1542,9 @@
       return card;
     }));
     const note = byId('unlock-note');
-    note.hidden = !latest.research;
-    if (!latest.research) return;
-    const {items, message} = latest.research;
+    note.hidden = !outcome.research;
+    if (!outcome.research) return;
+    const {items, message} = outcome.research;
     note.replaceChildren(create('strong', '', message));
     if (items.length) {
       note.append(document.createTextNode(copy.newParts));
@@ -1463,7 +1646,7 @@
       } else {
         testSelection.push(vehicle.id);
         chosen.add(key);
-        latest = undefined;
+        latest.clear();
       }
     }
     importing = false;

@@ -143,10 +143,13 @@
       </header>
       <div class="test-grid">
         <div class="test-main">
-          <section class="panel circuit">
+          <section id="circuit-view" class="panel circuit">
             <div class="circuit-header">
               <div><span class="stage-label" data-copy="currentTrack"></span><h2 id="track-name"></h2></div>
-              <span id="track-type" class="track-type"></span>
+              <div class="circuit-actions">
+                <span id="track-type" class="track-type"></span>
+                <button type="button" class="button secondary" id="skip-replay" data-copy="finishReplay" hidden></button>
+              </div>
             </div>
             <div class="circuit-map"><canvas id="track-map" role="img"></canvas></div>
             <dl class="circuit-telemetry" id="circuit-telemetry"></dl>
@@ -168,18 +171,28 @@
           <section class="panel comparison-controls">
             <div class="panel-heading"><h2 data-copy="configuration"></h2><span id="test-lineup-count" class="catalogue-count mono"></span></div>
             <ul id="test-lineup" class="test-lineup"></ul>
-            <label class="select-label"><span data-copy="addTestVehicle"></span><select id="test-vehicle-picker"></select></label>
+            <div id="test-vehicle-choices" class="test-vehicle-choices">
+              <button type="button" class="button secondary" id="test-vehicle-picker" aria-expanded="false" aria-controls="test-vehicle-menu" data-copy="addTestVehicle"></button>
+              <div id="test-vehicle-menu" class="test-vehicle-menu" hidden></div>
+            </div>
             <input id="vehicle-files" type="file" accept=".json,application/json" multiple hidden>
             <button type="button" class="button secondary" id="import-vehicles" data-copy="importVehicles"></button>
             <div id="import-status" class="vehicle-import-status" role="status" hidden></div>
             <p id="file-test-note" class="vehicle-import-status" data-copy="importedVehicleUse" hidden></p>
             <p id="test-warning" class="inline-warning" hidden></p>
             <button type="button" class="button primary" id="start-test"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="run"></span></button>
-            <button type="button" class="button secondary" id="skip-replay" data-copy="finishReplay" hidden></button>
+            <button type="button" class="button secondary" id="start-all-tests" data-copy="runAllTracks"></button>
+            <p id="batch-progress" class="vehicle-import-status" role="status" hidden></p>
           </section>
         </aside>
         <section class="panel test-results" id="test-results" hidden>
-          <div class="panel-heading"><h2 data-copy="results"></h2><span id="result-delta" class="result-delta mono"></span></div>
+          <section id="batch-results" class="batch-results" aria-labelledby="batch-results-title" hidden>
+            <h2 id="batch-results-title" data-copy="allTrackResults"></h2>
+            <div class="comparison-scroll batch-scroll">
+              <table id="batch-result-table" class="comparison-table batch-result-table" aria-labelledby="batch-results-title"></table>
+            </div>
+          </section>
+          <div class="panel-heading"><h2 id="test-results-title" data-copy="results" tabindex="-1"></h2><span id="result-delta" class="result-delta mono"></span></div>
           <div id="result-grid" class="result-grid"></div>
           <div id="unlock-note" class="unlock-note" hidden></div>
         </section>
@@ -191,14 +204,15 @@
         <div><h1 data-copy="garageTitle"></h1><p data-copy="garageDetail"></p></div>
         <div class="garage-heading-actions">
           <span id="garage-total" class="catalogue-count mono"></span>
-          <button type="button" id="garage-compare" class="button secondary" disabled><span class="ui-icon i-compare" aria-hidden="true"></span><span id="garage-compare-label"></span></button>
         </div>
       </header>
+      <button type="button" id="garage-compare-mode" class="button secondary garage-compare-mode" aria-pressed="false" disabled><span class="ui-icon i-compare" aria-hidden="true"></span><span id="garage-compare-label" data-copy="garageCompare"></span></button>
       <div id="garage-sort-tools" class="garage-sort-tools" hidden>
         <label class="compact-select"><span data-copy="garageSort"></span><select id="garage-sort"></select></label>
         <label class="compact-select" id="garage-sort-track-label" hidden><span data-copy="garageSortTrack"></span><select id="garage-sort-track"></select></label>
       </div>
       <div id="garage-content"></div>
+      <button type="button" id="garage-compare" class="button garage-compare-submit" hidden></button>
     </section>
   </main>
   <dialog id="garage-load" class="panel garage-dialog" aria-labelledby="load-title" aria-describedby="load-description">
@@ -217,11 +231,12 @@
     <form method="dialog">
       <h2 id="comparison-title" data-copy="garageCompareTitle"></h2>
       <div class="comparison-scroll">
-        <table class="comparison-table" aria-labelledby="comparison-title"><thead id="comparison-head"></thead><tbody id="comparison-body"></tbody></table>
+        <table id="garage-comparison-table" class="comparison-table" aria-labelledby="comparison-title"><thead id="comparison-head"></thead><tbody id="comparison-body"></tbody></table>
       </div>
+      <p id="garage-compare-limit" class="vehicle-import-status" hidden></p>
       <div class="dialog-actions">
         <button class="button secondary" type="submit" value="cancel" data-copy="close" autofocus></button>
-        <button class="button primary" type="submit" value="test" data-copy="compareOnTrack"></button>
+        <button id="compare-on-track" class="button primary" type="submit" value="test" data-copy="compareOnTrack"></button>
       </div>
     </form>
   </dialog>

@@ -166,9 +166,13 @@
             <div id="track-rewards" class="track-rewards"></div>
           </section>
           <section class="panel comparison-controls">
-            <div class="panel-heading"><h2 data-copy="configuration"></h2><span class="ui-icon i-garage" aria-hidden="true"></span></div>
-            <label class="select-label"><i class="series-dot" style="--series:var(--accent)" aria-hidden="true"></i><span data-copy="vehicleA"></span><select id="car-a"></select></label>
-            <label class="select-label"><i class="series-dot" style="--series:var(--blue)" aria-hidden="true"></i><span data-copy="vehicleB"></span><select id="car-b"></select></label>
+            <div class="panel-heading"><h2 data-copy="configuration"></h2><span id="test-lineup-count" class="catalogue-count mono"></span></div>
+            <ul id="test-lineup" class="test-lineup"></ul>
+            <label class="select-label"><span data-copy="addTestVehicle"></span><select id="test-vehicle-picker"></select></label>
+            <input id="vehicle-files" type="file" accept=".json,application/json" multiple hidden>
+            <button type="button" class="button secondary" id="import-vehicles" data-copy="importVehicles"></button>
+            <div id="import-status" class="vehicle-import-status" role="status" hidden></div>
+            <p id="file-test-note" class="vehicle-import-status" data-copy="importedVehicleUse" hidden></p>
             <p id="test-warning" class="inline-warning" hidden></p>
             <button type="button" class="button primary" id="start-test"><span class="ui-icon i-test" aria-hidden="true"></span><span data-copy="run"></span></button>
             <button type="button" class="button secondary" id="skip-replay" data-copy="finishReplay" hidden></button>
@@ -187,7 +191,7 @@
         <div><h1 data-copy="garageTitle"></h1><p data-copy="garageDetail"></p></div>
         <div class="garage-heading-actions">
           <span id="garage-total" class="catalogue-count mono"></span>
-          <button type="button" id="garage-compare" class="button secondary"><span class="ui-icon i-compare" aria-hidden="true"></span><span data-copy="vs"></span></button>
+          <button type="button" id="garage-compare" class="button secondary" disabled><span class="ui-icon i-compare" aria-hidden="true"></span><span id="garage-compare-label"></span></button>
         </div>
       </header>
       <div id="garage-sort-tools" class="garage-sort-tools" hidden>
@@ -197,11 +201,35 @@
       <div id="garage-content"></div>
     </section>
   </main>
-  <dialog id="garage-delete" class="panel garage-delete" aria-labelledby="delete-title">
+  <dialog id="garage-load" class="panel garage-dialog" aria-labelledby="load-title" aria-describedby="load-description">
+    <form method="dialog">
+      <h2 id="load-title" data-copy="saveBeforeLoad"></h2>
+      <p id="load-description"></p>
+      <p id="load-warning" class="inline-warning" hidden></p>
+      <div class="dialog-actions">
+        <button class="button secondary" type="submit" value="cancel" data-copy="cancel" autofocus></button>
+        <button class="button secondary" type="submit" value="discard" data-copy="loadWithoutSave"></button>
+        <button class="button primary" type="submit" value="save" id="save-and-load" data-copy="saveAndLoad"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="garage-comparison" class="panel garage-dialog garage-comparison" aria-labelledby="comparison-title">
+    <form method="dialog">
+      <h2 id="comparison-title" data-copy="garageCompareTitle"></h2>
+      <div class="comparison-scroll">
+        <table class="comparison-table" aria-labelledby="comparison-title"><thead id="comparison-head"></thead><tbody id="comparison-body"></tbody></table>
+      </div>
+      <div class="dialog-actions">
+        <button class="button secondary" type="submit" value="cancel" data-copy="close" autofocus></button>
+        <button class="button primary" type="submit" value="test" data-copy="compareOnTrack"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="garage-delete" class="panel garage-dialog" aria-labelledby="delete-title">
     <form method="dialog">
       <h2 id="delete-title" data-copy="removeVehicleTitle"></h2>
       <p id="delete-name"></p>
-      <div class="delete-actions">
+      <div class="dialog-actions">
         <button class="button secondary" type="submit" value="cancel" data-copy="cancel" autofocus></button>
         <button class="button danger" type="submit" value="delete" data-copy="removeVehicle"></button>
       </div>

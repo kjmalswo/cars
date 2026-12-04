@@ -328,7 +328,13 @@ select:disabled { opacity: .63; }
 .select-label { display: block; color: var(--muted); font-size: .86rem; font-weight: 700; margin-top: 14px; }
 .select-label select { margin-top: 6px; }
 .series-dot { display: inline-block; width: 8px; height: 8px; background: var(--series); border-radius: 50%; margin-right: 6px; vertical-align: 0.09em; }
-.comparison-controls button { margin-top: 11px; width: 100%; }
+.comparison-controls > button { margin-top: 11px; width: 100%; }
+.test-lineup { display: grid; gap: 5px; list-style: none; max-height: 235px; overflow: auto; padding: 0; margin: 12px 0 0; }
+.test-lineup li { display: flex; align-items: center; justify-content: space-between; gap: 7px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--panel-deep); padding: 5px 8px; min-width: 0; }
+.test-lineup li > span { overflow-wrap: anywhere; font-size: .81rem; font-weight: 720; }
+.test-lineup .text-button { flex: none; font-size: .71rem; font-weight: 700; padding: 5px; }
+.vehicle-import-status { color: var(--muted); font-size: .77rem; line-height: 1.5; margin-top: 8px; overflow-wrap: anywhere; }
+.vehicle-import-status ul { padding-left: 16px; margin: 4px 0 0; max-height: 140px; overflow: auto; }
 .comparison-controls .inline-warning { margin-top: 9px; margin-bottom: 0; }
 .chart-plot { position: relative; height: 153px; margin-top: 7px; }
 .chart-plot p { color: var(--dim); font-size: .82rem; position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px 42px 25px; }
@@ -336,7 +342,9 @@ select:disabled { opacity: .63; }
 .result-delta { color: var(--accent); font-weight: 770; font-size: .82rem; text-align: right; }
 .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; margin-top: 12px; }
 .result-card { border: 1px solid var(--line); padding: 13px; border-radius: 9px; background: var(--panel-deep); }
-.result-card h3 { font-size: .91rem; }
+.result-card h3 { font-size: .91rem; overflow-wrap: anywhere; }
+.result-heading, .result-lap { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
+.result-rank, .result-gap { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 .result-time { color: var(--series); font-size: 1.75rem; font-weight: 840; letter-spacing: -.05em; margin: 5px 0 9px; }
 .result-stats, .sector-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .sector-results { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 11px; }
@@ -365,6 +373,10 @@ select:disabled { opacity: .63; }
 .garage-records dt { font-size: .78rem; }
 .garage-records .ranked-record dd { color: var(--accent); }
 .garage-spec-toggle { margin-left: 10px; }
+.garage-compare-choice { display: flex; align-items: center; align-self: start; gap: 7px; width: fit-content; font-size: .78rem; font-weight: 710; color: var(--muted); cursor: pointer; }
+.garage-compare-choice input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.garage-compare-choice:has(input:disabled) { opacity: .6; cursor: default; }
+.garage-card:has(.garage-compare-choice input:checked) { border-color: var(--active-border); }
 .historic-record dd { font-size: .75rem; color: var(--muted); }
 .garage-spec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 4px 10px; }
 .garage-spec-preview { border: 1px solid var(--soft-border); border-radius: 8px; padding: 6px 9px; background: linear-gradient(132deg, var(--soft), var(--panel-deep) 80%); }
@@ -380,17 +392,24 @@ select:disabled { opacity: .63; }
 .garage-spec-bubble[data-side="left"]::before { right: -6px; top: calc(var(--bubble-arrow) - 5px); transform: rotate(135deg); }
 .garage-spec-bubble[data-side="above"]::before { bottom: -6px; left: calc(var(--bubble-arrow) - 5px); transform: rotate(225deg); }
 .garage-spec-bubble[data-side="below"]::before { top: -6px; left: calc(var(--bubble-arrow) - 5px); transform: rotate(45deg); }
-.garage-buttons { display: flex; gap: 7px; }
-.garage-buttons button { flex: 1; min-width: 0; min-height: 37px; padding-inline: 8px; }
-.garage-buttons .danger { flex: 0 0 auto; padding-inline: 11px; }
+.garage-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.garage-buttons button { min-width: 0; min-height: 37px; padding-inline: 8px; }
 .garage-empty { text-align: center; min-height: 305px; display: grid; place-content: center; justify-items: center; padding: 23px; }
 .garage-empty h2 { font-size: 1.35rem; margin: 11px 0 7px; }
 .garage-empty p { color: var(--muted); font-size: .93rem; line-height: 1.5; margin-bottom: 15px; }
-.garage-delete { width: min(400px, calc(100% - 30px)); padding: 20px; color: var(--text); box-shadow: 0 16px 70px var(--shadow); }
-.garage-delete::backdrop { background: #0d1b24a8; }
-.garage-delete h2 { font-size: 1.18rem; letter-spacing: -.045em; }
-.garage-delete p { color: var(--muted); margin: 8px 0 17px; overflow-wrap: anywhere; }
-.delete-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.garage-dialog { width: min(460px, calc(100% - 30px)); padding: 20px; color: var(--text); box-shadow: 0 16px 70px var(--shadow); }
+.garage-dialog::backdrop { background: #0d1b24a8; }
+.garage-dialog h2 { font-size: 1.18rem; letter-spacing: -.045em; }
+.garage-dialog p:not(.inline-warning) { color: var(--muted); margin: 8px 0 17px; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.garage-comparison { width: min(680px, calc(100% - 30px)); }
+.comparison-scroll { max-height: 65vh; overflow: auto; margin-top: 10px; }
+.comparison-table { width: 100%; border-collapse: collapse; font-size: .81rem; }
+.comparison-table th, .comparison-table td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.comparison-table thead { position: sticky; top: 0; background: var(--panel); }
+.comparison-table thead th { border-bottom-color: var(--line); }
+.comparison-table tbody th { font-weight: 660; color: var(--muted); }
+.comparison-table td, .comparison-table thead th:not(:first-child) { width: 35%; }
 .footer { max-width: 1700px; padding: 13px 36px 17px; margin: 0 auto; display: flex; gap: 18px; align-items: center; justify-content: space-between; color: var(--dim); font-size: .73rem; }
 .text-button { padding: 5px 0; background: none; border: 0; color: var(--muted); font-size: inherit; text-underline-offset: 3px; }
 .text-button:hover { text-decoration: underline; color: var(--text); }

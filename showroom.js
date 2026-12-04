@@ -156,6 +156,8 @@
     const length = platform.length / 2;
     const wheelT = platform.wheelbase / platform.length;
     const form = platform.form;
+    const sculpt = form?.sculpt;
+    const geometry = sculpt ? studio.sculptedBody : studio;
     const ground = form?.ground ?? 0.17;
     const stations = [-1, -0.85, -wheelT, -0.32, 0.05, 0.31, wheelT, 0.81, 1];
     const widths = form?.widths ?? [0.78, 0.94, 0.98, 0.98, 0.91, 0.96, 0.968, 0.96, 0.77];
@@ -196,6 +198,8 @@
       shoulder(t, -wheelT, form?.fenderSpread[1] ?? 0.24, form?.shoulder[1] ?? 0.084, rearFender);
     const top = (t, x, offset = 0) => {
       const absoluteX = Math.abs(x);
+      const roll = sculpt ? clamp((absoluteX - sculpt.rollStart) / (1 - sculpt.rollStart), 0, 1) : 0;
+      const across = absoluteX + (sculpt ? (1 - sculpt.rollStart) * roll ** 2 * (1 - roll) : 0);
       let ridge = Math.min(hood.profile, 3) * 0.020 * bell(0.71, 0.25, t) *
         (1 - Math.abs(0.24 - absoluteX)) ** 16;
       if (hood.profile === 4) ridge = 0.105 * bell(0.60, 0.21, t) * bell(0, 0.33, absoluteX);
@@ -203,15 +207,24 @@
       if (hood.profile === 6) ridge = 0.085 * bell(0.69, 0.23, t) * bell(0.32, 0.09, absoluteX);
       if (hood.design) ridge = hood.design.rise * bell(0.65, 0.24, t) * bell(0.08, hood.design.ridgeWidth, absoluteX);
       const rise = fenders(t);
-      const y = spline(topProfile, t) + rise * absoluteX ** 2 -
-        ((form?.edgeRound ?? 0.052) + rise * 0.17) * absoluteX ** 10 + ridge;
-      return [halfWidth(t) * x, y + offset, sweep(t, x)];
+      const edgeDrop = sculpt ? mix(across ** 9, roll ** 2, 0.69) : absoluteX ** 10;
+      let y = spline(topProfile, t) + rise * across ** 2 - ((form?.edgeRound ?? 0.052) + rise * 0.17) * edgeDrop + ridge;
+      if (sculpt) {
+        const [center, spread, crown] = sculpt.bonnetCrown;
+        const tip = clamp((Math.abs(t) - geometry.tipStart) / (1 - geometry.tipStart), 0, 1);
+        y += crown * bell(center, spread, t) * (1 - across ** 2) ** 2 - sculpt.tipRound[t > 0 ? 1 : 0] * tip ** 2;
+      }
+      const signed = Math.sign(x) * across;
+      return [halfWidth(t) * signed, y + offset, sweep(t, signed)];
     };
     const archBottom = t => {
       const distance = Math.abs(Math.abs(t) - wheelT) * length;
       const radius = tireRadius + 0.022;
-      const edgeBlend = 1 - smooth(radius - 0.013, radius + 0.028, distance);
-      return mix(ground, tireRadius - rideHeight + Math.sqrt(Math.max(0, radius ** 2 - distance ** 2)), edgeBlend);
+      const span = sculpt ? radius * geometry.archSpan : radius;
+      const [cutIn, cutOut] = sculpt ? geometry.archBlend.map(fraction => fraction * span) : [radius - 0.013, radius + 0.028];
+      const edgeBlend = 1 - smooth(cutIn, cutOut, distance);
+      const arch = Math.sqrt(Math.max(0, 1 - (distance / span) ** 2));
+      return mix(ground, tireRadius - rideHeight + radius * arch, edgeBlend);
     };
     const side = (t, u, sign, offset = 0) => {
       const edge = top(t, sign);
@@ -219,31 +232,37 @@
       const slot = door.design?.cut ?? [0.046, 0.063, 0.080, 0.097, 0.077, 0.109, 0.136][door.profile];
       const sideCut = slot * (form?.pinch ?? 1) * bell(-0.03, 0.32, t) * Math.sin(Math.PI * u) ** 2;
       const crease = (form?.waistCrease ?? 0) * bell(-0.06, 0.53, t) * bell(0.60 + t * 0.31, 0.081, u);
-      const x = Math.abs(edge[0]) * (0.89 + 0.11 * u ** 0.48) +
-        (0.020 + lip * 0.022) * Math.sin(Math.PI * u) - sideCut - crease;
+      const lateral = Math.sin(Math.PI * u);
+      const x = sculpt ? Math.abs(edge[0]) * mix(sculpt.sillWidth, 1, smooth(0, 1, u)) +
+          (sculpt.flankCrown + lip * 0.022) * lateral ** 2 - sideCut - crease * lateral ** 2
+        : Math.abs(edge[0]) * (0.89 + 0.11 * u ** 0.48) + (0.020 + lip * 0.022) * lateral - sideCut - crease;
       return [sign * (x + offset), mix(Math.min(edge[1] - 0.016, archBottom(t)), edge[1], u), edge[2]];
     };
     const face = (direction, x, fraction, offset = 0) => {
       const point = top(direction, x);
       const height = clamp(fraction, 0, 1);
       const fascia = direction > 0 ? frontBumper.fascia : rearBumper.fascia;
-      const curve = fascia.curve * Math.sin(height * Math.PI) * (1 - x ** 4);
+      const round = sculpt ? sculpt.tipRound[direction > 0 ? 1 : 0] : 0;
+      const curve = (fascia.curve + round) * Math.sin(height * Math.PI) * (1 - x ** 4);
       const edge = side(direction, height, Math.sign(x) || 1);
-      const taper = mix(point[0] * mix(0.89, 1, height ** 0.48), edge[0] * Math.abs(x), Math.abs(x) ** 6);
+      const section = sculpt ? mix(sculpt.sillWidth, 1, smooth(0, 1, height)) : mix(0.89, 1, height ** 0.48);
+      const taper = mix(point[0] * section, edge[0] * Math.abs(x), Math.abs(x) ** 6);
       return [taper, mix(ground, point[1], height), point[2] + (curve + offset) * direction];
     };
-    const {panelSegments: longitudinal, crossSegments: transversal} = studio;
+    const {panelSegments: longitudinal, crossSegments: transversal, fasciaSegments = transversal} = geometry;
     skin(parent, material.paint, (u, v) => top(2 * v - 1, 2 * u - 1), transversal, longitudinal);
     for (const sign of [-1, 1]) {
       skin(parent, material.paint, (u, v) => side(2 * v - 1, sign < 0 ? 1 - u : u, sign), transversal, longitudinal * 2);
       const openings = sign > 0 ? frontOpenings(frontBumper.fascia) : rearBumper.fascia.diffusers;
       curvedPanel(parent, material.paint, [[-1,0],[1,0],[1,1],[-1,1]],
-        (x, v) => face(sign, x, v), openings, transversal);
+        (x, v) => face(sign, x, v), openings, fasciaSegments);
     }
     skin(parent, material.carbon, (u, v) => [halfWidth(2 * v - 1) * (2 * u - 1) * 0.87, ground, length * (2 * v - 1) * 0.973], 8, longitudinal);
+    const [roofStart, roofEnd] = sculpt?.roofBounds ?? [0.31, 0.64];
+    const hoopEnd = sculpt ? mix(roofStart, roofEnd, 0.73) : 0.55;
     const cabinFront = platform.cabin + platform.cabinLength / 2;
     const cabinZ = t => cabinFront - t * platform.cabinLength -
-      (deck.profile === 5 ? 0.19 : deck.profile === 4 ? -0.10 : 0) * smooth(0.67, 1, t);
+      (deck.profile === 5 ? 0.19 : deck.profile === 4 ? -0.10 : 0) * smooth(Math.max(0.67, roofEnd), 1, t);
     const roofProfile = form?.roofLine ?? [
       [0, 0], [0.14, 0.52], [0.31, 0.94], [0.43, 1], [0.62, 0.98], [0.76, 0.73],
       [0.9, deck.profile === 0 ? 0.38 : 0.22], [1, 0],
@@ -258,67 +277,82 @@
       const canopyHeight = mix(base[1], platform.height, height);
       const curve = ((form?.roofFall ?? 0.055) + (roof.profile === 0 || roof.profile === 5 ? 0.031 : 0)) * Math.abs(x) ** 2;
       const bubble = roof.profile === 1 ? (roof.design?.bubbles ?? 0.028) * bell(0.50, 0.24, t) * bell(0.55, 0.24, Math.abs(x)) : 0;
-      const hoop = roof.profile === 4 ? 0.020 * bell(0.61, 0.04, t) : 0;
-      return [x * cabinWidth(t) * mix(1, form?.shoulderTaper ?? 0.79, u * height),
+      const hoop = roof.profile === 4 ? 0.020 * bell(mix(hoopEnd, roofEnd, 2 / 3), 0.04, t) : 0;
+      const baseX = sculpt ? base[0] : x * cabinWidth(t);
+      return [baseX * mix(1, form?.shoulderTaper ?? 0.79, u * height),
         mix(base[1], canopyHeight - curve * height + bubble + hoop, u) + offset,
         z - 0.055 * Math.abs(x) ** 3 * bell(0.11, 0.15, t)];
     };
     const cabinCap = (front, rear, glass, trim = 0) => skin(parent, glass, (u, v) =>
       cabin(mix(front, rear, v), (u * 2 - 1) * (1 - trim), 1, 0.006), transversal, Math.ceil(longitudinal * (rear - front)));
-    cabinCap(0, 0.31, material.window);
+    cabinCap(0, roofStart, material.window);
     if (roof.profile === 4) {
-      cabinCap(0.31, 0.55, material.carbon);
-      cabinCap(0.55, 0.64, material.paint);
+      cabinCap(roofStart, hoopEnd, material.carbon);
+      cabinCap(hoopEnd, roofEnd, material.paint);
     } else {
       const roofMaterial = roof.profile === 2 || roof.profile === 5 ? material.window
         : roof.profile === 3 || roof.profile === 6 || roof.design?.carbon ? material.carbon : material.paint;
-      cabinCap(0.31, 0.64, roofMaterial);
+      cabinCap(roofStart, roofEnd, roofMaterial);
     }
-    cabinCap(0.64, 1, [2, 3, 6].includes(deck.profile) ? material.carbon
+    cabinCap(roofEnd, 1, [2, 3, 6].includes(deck.profile) ? material.carbon
       : [4, 5].includes(deck.profile) ? material.paint : material.window);
-    if (roof.profile === 3) cabinCap(0.31, 0.64, material.paint, 0.88);
+    if (roof.profile === 3) cabinCap(roofStart, roofEnd, material.paint, 0.88);
     if (roof.profile === 6) {
       for (const sign of [-1, 1]) skin(parent, material.paint, (u, v) => {
-        const t = mix(0.33, 0.69, v);
+        const t = mix(roofStart + 0.02, roofEnd + 0.05, v);
         return cabin(t, sign * mix(0.51, 0.60, u), 1, 0.010 + 0.058 * Math.sin(v * Math.PI) * Math.sin(u * Math.PI));
       }, 10, 36);
     }
     if (deck.profile === 5) {
       skin(parent, material.window, (u, v) => {
-        const t = mix(0.64, 0.987, v);
+        const t = mix(roofEnd, 0.987, v);
         const span = mix(0.91, 0.07, smooth(0.18, 1, v));
         return cabin(t, (2 * u - 1) * span, 1, 0.012);
       }, transversal, 36);
     }
     if (deck.profile === 6) {
       for (const sign of [-1, 1]) skin(parent, material.paint, (u, v) => {
-        const t = mix(0.64, 0.982, v);
+        const t = mix(roofEnd, 0.982, v);
         return cabin(t, sign * mix(0.48, 0.98, u), 1, 0.010 + 0.12 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI));
       }, transversal, 36);
     }
 
+    const upper = sculpt?.glass.map(([t, , hi]) => [t, hi]) ??
+      [[0.117, 0.65], [0.117, 0.89], [0.31, 0.95], [0.53, 0.94], [0.67, 0.91], [0.79, 0.82], [0.85, 0.46]];
+    const lower = sculpt?.glass.map(([t, lo]) => [t, lo]) ??
+      [[0.117, 0.65], [0.13, 0.32], [0.23, 0.17], [0.48, 0.16], [0.76, 0.21], [0.85, 0.46]];
+    let sideWindows = roof.profile === 5 ? [[0.119, 0.847]] : [[0.119, 0.56], [0.587, 0.847]];
+    if (sculpt) {
+      const pillars = roof.profile === 5 ? [] : sculpt.pillars;
+      const ends = [upper[0][0], ...pillars, upper.at(-1)[0]];
+      const gap = geometry.windowPillar / 2;
+      sideWindows = ends.slice(1).map((end, i) => [ends[i] + (i === 0 ? 0 : gap), end - (i < pillars.length ? gap : 0)]);
+    }
     for (const sign of [-1, 1]) {
       skin(parent, material.paint, (u, v) => cabin(sign > 0 ? v : 1 - v, sign, u), transversal, longitudinal);
-      const windowContour = [
-        [0.117, 0.89], [0.31, 0.95], [0.53, 0.94], [0.67, 0.91], [0.79, 0.82],
-        [0.85, 0.46], [0.76, 0.21], [0.48, 0.16], [0.23, 0.17], [0.13, 0.32],
-      ];
       const windowSides = (t, u) => {
         const p = cabin(t, sign, u);
         p[0] += sign * 0.013;
         return p;
       };
-      const upper = [[0.117, 0.65], ...windowContour.slice(0, 6)];
-      const lower = [[0.117, 0.65], [0.13, 0.32], ...windowContour.slice(6).reverse(), [0.85, 0.46]];
-      const sideWindows = roof.profile === 5 ? [[0.119, 0.847]] : [[0.119, 0.56], [0.587, 0.847]];
       for (const [a, b] of sideWindows) {
+        const rows = sculpt ? Math.ceil(longitudinal * (b - a)) : 36;
         skin(parent, material.window, (u, v) => {
           const t = mix(a, b, sign > 0 ? v : 1 - v);
           return windowSides(t, mix(spline(lower, t), spline(upper, t), u));
-        }, 10, 36);
+        }, 10, rows);
+        if (sculpt) {
+          const segments = Math.ceil(rows / 4);
+          const samples = Array.from({length: segments + 1}, (_, i) => mix(a, b, i / segments));
+          const topEdge = samples.map(t => windowSides(t, spline(upper, t)));
+          const bottomEdge = samples.reverse().map(t => windowSides(t, spline(lower, t)));
+          if (spline(lower, b) === spline(upper, b)) bottomEdge.shift();
+          if (spline(lower, a) === spline(upper, a)) bottomEdge.pop();
+          piping(parent, material.carbon, [...topEdge, ...bottomEdge], geometry.windowSeal, true);
+        }
       }
     }
-    const roofEdges = roof.profile === 4 ? [0.31, 0.55, 0.64] : roof.profile === 5 ? [0.64] : [0.31, 0.64];
+    const roofEdges = roof.profile === 4 ? [roofStart, hoopEnd, roofEnd] : roof.profile === 5 ? [roofEnd] : [roofStart, roofEnd];
     for (const edge of roofEdges) {
       const trim = Array.from({length: 13}, (_, i) => cabin(edge, (i / 12) * 2 - 1, 1, 0.008));
       piping(parent, material.carbon, trim, 0.007);
@@ -327,7 +361,7 @@
     if (deck.profile === 1 || deck.profile === 2) {
       const count = deck.design?.vents ?? (deck.profile === 2 ? 7 : 4);
       for (let i = 0; i < count; i++) {
-        const t = 0.72 + i * (0.22 / count);
+        const t = mix(Math.max(roofEnd, 0.72), 0.94, i / count);
         const fin = Array.from({length: 9}, (_, n) => cabin(t, (n / 8 * 2 - 1) * ((deck.design?.width ?? .71) - i * 0.024), 1, 0.012));
         piping(parent, material.carbon, fin, deck.profile === 2 ? 0.014 : 0.009);
       }
@@ -416,7 +450,7 @@
       if (item.prism) {
         const projector = insetContour(glass, lamp.projectorInset);
         const rim = profiledPanel(parent, mat.reflector, mat.metal, projector, at, lamp.projector);
-        profiledRail(parent, light, rim, at, lamp.ringLight, true);
+        profiledRail(parent, light, rim, at, lamp.prismLight, true);
       }
       for (const trace of item.traces ?? []) {
         const first = trace[0];
@@ -888,6 +922,7 @@
     const material = palette(paintOf(build.paint));
     const parent = new THREE.Group();
     parent.userData.platform = car.body.platform;
+    parent.userData.fasciaProjectors = car.body.headlights.optics[0].prism;
     parent.userData.coat = material.paint;
     const body = new THREE.Group();
     const rise = car.tuning.rideHeight.offset;
@@ -1196,7 +1231,7 @@
         aim(angle, studio.elevation, studio.distance, studioFocus);
       },
       setPartView(slot) {
-        const shot = studio.partViews[slot];
+        const shot = slot === 'headlights' && car?.userData.fasciaProjectors ? studio.detail.lamp.projectorView : studio.partViews[slot];
         const platform = car?.userData.platform ?? defaultPlatform;
         const [x, y, z] = shot.focus;
         aim(shot.orbit, shot.elevation, shot.distance, [x * platform.width / 2, y,

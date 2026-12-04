@@ -96,22 +96,30 @@
       (1 + breathing(intake, engine, fraction) + breathing(exhaust, engine, fraction) * p.airflow.exhaustShare);
   }
 
+  function driveShare(platform, setting) {
+    return setting?.front ?? platform.awd;
+  }
+
   function vehicle(build) {
     const {parts, body, tuning} = resolve(build);
     const {platform} = body;
     const {engine, gearbox, suspension, brakes, wheels, tires} = parts;
-    const {rideHeight} = tuning;
+    const {rideHeight, torqueSplit} = tuning;
+    const frontDriveShare = driveShare(platform, torqueSplit);
+    const addedFrontDrive = platform.awd === 0 && frontDriveShare > 0;
+    const addedMass = addedFrontDrive ? p.drivetrain.frontAxleMass : 0;
+    const driveLoss = platform.awd * p.chassis.awdLoss + (addedFrontDrive ? p.drivetrain.addedLoss : 0);
     const equipment = Object.entries({...parts, ...body}).filter(([key]) => key !== 'platform');
-    const staticMass = equipment.reduce((sum, [, part]) => sum + (part.mass ?? 0), platform.mass);
+    const staticMass = equipment.reduce((sum, [, part]) => sum + (part.mass ?? 0), platform.mass + addedMass);
     const frontMass = equipment.reduce((sum, [key, part]) => {
       const share = key === 'engine' ? platform.engineFront : p.massDistribution[key] ?? platform.front;
       return sum + (part.mass ?? 0) * share;
-    }, platform.mass * platform.front);
+    }, platform.mass * platform.front + addedMass * p.drivetrain.frontMassShare);
     const frontal = frontMass / staticMass;
     const aero = (key, base = 0) => equipment.reduce((sum, [, part]) => sum + (part[key] ?? 0), base);
     const rotatingMass = (wheels.mass * wheels.inertia + tires.mass) * p.rotatingWheelFactor;
     const car = {
-      parts, body, tuning, staticMass, frontal, rotatingMass,
+      parts, body, tuning, staticMass, frontal, rotatingMass, frontDriveShare,
       cg: platform.cg + (engine.cg ?? 0) + suspension.cg + (body.roof.cg ?? 0) + rideHeight.offset * p.chassis.rideCgShare,
       drag: aero('drag', platform.drag) + wheels.aero + rideHeight.drag +
         (tires.front + tires.rear - p.airflow.referenceWidth) * p.airflow.tireDrag,
@@ -120,7 +128,7 @@
       brakeCooling: brakes.cooling * (1 + aero('cooling')),
       fuelStart: p.fuelLoad * p.fuelDensity,
       finalRatio: gearbox.final * tuning.finalDrive.factor,
-      efficiency: gearbox.efficiency * (1 - platform.awd * p.chassis.awdLoss),
+      efficiency: gearbox.efficiency * (1 - driveLoss),
       unsprungMass: brakes.mass + wheels.mass + tires.mass,
       rolling: p.rollingResistance * (tires.rolling + tuning.pressure.rolling + tuning.toe.rolling),
     };
@@ -223,7 +231,7 @@
 
     const tightness = clamp(row.curvature * chassis.shortCornerScale, 0, 1);
     const pace = clamp(speed / chassis.fastCornerSpeed, 0, 1);
-    const driveBias = car.body.platform.awd * chassis.shiftBiasForAwd;
+    const driveBias = car.frontDriveShare * chassis.shiftBiasForAwd;
     const calm = 1 - track.roughness * chassis.steeringRoughnessShare;
     const response = 1 + (steering.response + toe.turn - driveBias - differential.rotation) * tightness * calm +
       (steering.stability + toe.stable) * pace +
@@ -292,13 +300,14 @@
   }
 
   function driveAcceleration(car, grip, row, speed, mass, transmission, standingStart = false) {
-    const frontShare = car.body.platform.awd;
-    const pitchForce = Math.min(transmission, grip.rear + (frontShare > 0 ? grip.front : 0));
+    const frontShare = car.frontDriveShare;
+    const rearShare = 1 - frontShare;
+    const pitchForce = Math.min(transmission, (rearShare > 0 ? grip.rear : 0) + (frontShare > 0 ? grip.front : 0));
     const {front, rear} = pitchedGrip(car, grip, -pitchForce);
-    const poweredGrip = frontShare ? Math.min(front / frontShare, rear / (1 - frontShare)) : rear;
+    const poweredGrip = Math.min(frontShare > 0 ? front / frontShare : Infinity, rearShare > 0 ? rear / rearShare : Infinity);
     const {differential, tcs, esc, launch} = car.tuning;
     const ready = standingStart ? launch.traction * clamp(1 - speed / p.chassis.tractionOnLaunchSpeed, 0, 1) : 0;
-    const axleBonus = differential.traction * grip.use * p.chassis.diffSlipShare * (1 - frontShare);
+    const axleBonus = differential.traction * grip.use * p.chassis.diffSlipShare * rearShare;
     const tractionLimit = poweredGrip * (p.tractionBias + tcs.gripGain + axleBonus + ready);
     const excess = clamp((transmission - tractionLimit) / Math.max(1, tractionLimit), 0, 1);
     const spin = excess * tcs.spinLoss * Math.max(grip.use, grip.roughness);
@@ -489,6 +498,6 @@
     return result;
   }
 
-  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, engineFitment,
+  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, engineFitment, driveShare,
     recommendPart, vehicle, probe, worldTrack, simulate};
 })();

@@ -134,6 +134,17 @@
     roundBox(ctx, 110, 61, 22, 11, 2, '#9caeb6', '#374856');
   }
 
+  function drivetrain(ctx, part) {
+    line(ctx, [[72, 25], [72, 95]], '#7b8995', 7);
+    for (const [y, share] of [[33, part.front ?? 0.5], [87, 1 - (part.front ?? 0.5)]]) {
+      line(ctx, [[33, y], [111, y]], '#768996', 7);
+      line(ctx, [[35, y], [109, y]], 'rgba(123,218,248,' + share + ')', 5);
+      for (const x of [24, 103]) roundBox(ctx, x, y - 13, 18, 26, 5, '#263541', '#a6b5c1');
+      oval(ctx, 72, y, 9, 8, '#334754', '#91abbc', 2);
+    }
+    roundBox(ctx, 60, 49, 24, 22, 5, '#718795', '#c6d2da');
+  }
+
   function plumbing(ctx, kind, part) {
     const intake = kind === 'intake';
     const pipes = intake ? 4 : 3;
@@ -224,7 +235,7 @@
       ctx.shadowColor = color;
       ctx.shadowBlur = 6;
       for (const optic of part.optics ?? []) {
-        const point = ([x, y]) => [x * 58, 86 - y * 44];
+        const point = ([x, y]) => [x * 58, (optic.prism ? 94 : 86) - y * 44];
         if (optic.oval) {
           const [x, y, rx, ry] = optic.oval;
           const [px, py] = point([x, y]);
@@ -235,8 +246,10 @@
         if (optic.prism) {
           const size = optic.housing.length;
           const center = optic.housing.reduce(([x, y], [a, b]) => [x + a / size, y + b / size], [0, 0]);
+          const {lamp} = db.rules.showroom.detail;
+          const scale = lamp.case[2] * lamp.glass[2] * lamp.projectorInset * lamp.projector[2];
           polygon(ctx, optic.housing.map(([x, y]) =>
-            point([mix(center[0], x, 0.71), mix(center[1], y, 0.71)])), '#415d70', color, 1.4);
+            point([mix(center[0], x, scale), mix(center[1], y, scale)])), '#415d70', color, 1.2);
         }
         for (const trace of optic.traces ?? []) line(ctx, trace.map(point), color, 2.1);
         for (const [x, y, rx, ry] of optic.rings ?? []) {
@@ -274,10 +287,17 @@
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
     if (chassis.form) {
-      for (const [t, fraction] of chassis.form.roofLine.slice().reverse()) {
+      const roofPoints = chassis.form.roofLine.slice().reverse().map(([t, fraction]) => {
         const z = chassis.cabin + (0.5 - t) * chassis.cabinLength;
-        ctx.lineTo(mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction));
+        return [mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction)];
+      });
+      ctx.lineTo(...roofPoints[0]);
+      for (const [i, point] of roofPoints.slice(1, -1).entries()) {
+        const next = roofPoints[i + 2];
+        if (chassis.form.sculpt) ctx.quadraticCurveTo(...point, mix(point[0], next[0], 0.5), mix(point[1], next[1], 0.5));
+        else ctx.lineTo(...point);
       }
+      ctx.lineTo(...roofPoints.at(-1));
     } else {
       ctx.lineTo(43 + peak, 54);
       ctx.quadraticCurveTo(55 + peak, top + 2, 67 + peak, top);
@@ -366,6 +386,7 @@
     ctx.lineCap = 'round';
     if (kind === 'engine') engine(ctx, part);
     else if (kind === 'gearbox') gearbox(ctx, part);
+    else if (kind === 'drivetrain') drivetrain(ctx, part);
     else if (kind === 'intake' || kind === 'exhaust') plumbing(ctx, kind, part);
     else if (kind === 'steering') rack(ctx, part);
     else if (kind === 'suspension') suspension(ctx, part);

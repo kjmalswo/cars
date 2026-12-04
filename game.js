@@ -16,6 +16,7 @@
   const electronicControls = Object.entries(db.tuning).filter(([, entry]) => entry.control === 'toggle');
   const byId = id => document.getElementById(id);
   const format = (text, values) => text.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token);
+  const driveRatio = share => format(copy.driveRatio, {front: Math.round(share * 100), rear: Math.round((1 - share) * 100)});
   const credit = amount => number.format(amount) + ' ' + copy.credits;
   const sign = value => value > 0 ? '+' : value < 0 ? '−' : '';
   const partKey = (group, slot, id) => [group, slot, id].join('/');
@@ -456,7 +457,8 @@
   }
 
   function specRows(build, garage = false) {
-    const stats = physics.probe(physics.vehicle(build), garage);
+    const car = physics.vehicle(build);
+    const stats = physics.probe(car, garage);
     const ps = number.format(Math.round(stats.power));
     const power = garage ? label(copy.power, ps + ' ' + copy.powerUnit + ' / ' + number.format(Math.round(stats.horsepower)), copy.hpUnit)
       : label(copy.power, ps, copy.powerUnit);
@@ -470,7 +472,7 @@
     ];
     if (garage) rows.splice(2, 0, label(copy.zeroToHundred,
       stats.zeroToHundred === null ? copy.noRecord : stats.zeroToHundred.toFixed(2),
-      stats.zeroToHundred === null ? '' : copy.secondsUnit));
+      stats.zeroToHundred === null ? '' : copy.secondsUnit), label(copy.driveSplit, driveRatio(car.frontDriveShare)));
     return rows;
   }
 
@@ -512,6 +514,7 @@
     const slot = activeSlots[group];
     const definition = slot === 'electronics' ? db.electronics : db[group][slot];
     const draft = state.draft;
+    const platform = physics.option('body', 'platform', draft.body.platform);
     const categories = byId('categories');
     const focusedCategory = categories.contains(document.activeElement) ? document.activeElement?.dataset.slot : '';
     const oldScroll = categories.scrollLeft;
@@ -531,7 +534,8 @@
       const icon = create('span', 'category-symbol');
       icon.append(drawing.partImage(category.icon, part));
       const description = create('span');
-      description.append(create('span', 'category-label', category.label), create('span', 'category-value', part?.name ?? enabled));
+      const summary = key === 'torqueSplit' ? driveRatio(physics.driveShare(platform, part)) : part?.name ?? enabled;
+      description.append(create('span', 'category-label', category.label), create('span', 'category-value', summary));
       row.append(icon, description);
       return row;
     }));
@@ -551,7 +555,6 @@
     const current = physics.option(group, slot, draft[group][slot]);
     const priced = physics.price(draft) - current.price;
     const recommended = physics.recommendPart(draft, group, slot);
-    const platform = physics.option('body', 'platform', draft.body.platform);
     const engine = physics.option('parts', 'engine', draft.parts.engine);
     const entries = definition.options.map(item => ({
       item, locked: !available(group, slot, item),
@@ -582,9 +585,9 @@
       top.append(image);
       const status = selected ? copy.fitted : fitment ? copy.engineBayTooSmall : locked ? copy.locked : expensive ? copy.overBudgetLabel : '';
       if (status) top.append(create('span', 'part-status', status));
-      const metrics = slot === 'engine'
-        ? item.detail + ' · ' + item.mass + ' ' + copy.massUnit
-        : item.detail;
+      let metrics = item.detail;
+      if (slot === 'engine') metrics += ' · ' + item.mass + ' ' + copy.massUnit;
+      if (slot === 'torqueSplit') metrics = driveRatio(physics.driveShare(platform, item)) + ' · ' + metrics;
       card.append(top, create('span', 'part-title', item.name), create('span', 'part-detail', metrics),
         create('span', 'part-price mono', credit(item.price)));
       if (item.id === recommended) card.append(create('span', 'part-recommended', copy.recommended));

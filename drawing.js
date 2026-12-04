@@ -82,13 +82,15 @@
   function engine(ctx, part) {
     const cylinders = part.cylinders ?? 6;
     const type = part.type ?? 'V';
-    const banks = type === 'I' ? 1 : 2;
-    const perBank = cylinders / banks;
+    const wide = type === 'W';
     const spread = type === 'B' ? 29 : 23;
-    const step = banks === 1 ? 13 : Math.min(18, 78 / perBank);
+    const banks = wide ? [-30, -10, 10, 30] : type === 'I' ? [0] : [5 - spread, spread - 5];
+    const perBank = cylinders / banks.length;
+    const step = banks.length === 1 ? 13 : Math.min(18, 78 / perBank);
     const depth = (perBank - 1) * step / 2 + 10;
     const point = (x, z, y) => [73 + 0.94 * z + 0.81 * x, 65 - 0.30 * z + 0.43 * x - y];
-    const base = banks === 1 ? 17 : spread;
+    const base = wide ? 38 : banks.length === 1 ? 17 : spread;
+    const bore = Math.min(1, step / 14) * (wide ? 0.82 : 1);
     const lip = [[-base, -depth], [base, -depth], [base, depth], [-base, depth]];
     const paint = metal(ctx, 41, 92, '#9eadb9', '#2e3b47');
     polygon(ctx, lip.map(([x, z]) => point(x, z, -17)), '#121923', '#465363', 2);
@@ -96,21 +98,22 @@
       ...lip.slice(0, 3).reverse().map(([x, z]) => point(x, z, -17))], paint, '#252f3b', 2);
     polygon(ctx, lip.map(([x, z]) => point(x, z, 0)), '#586674', '#a5b3bf', 2);
 
-    for (const sign of banks === 1 ? [0] : [-1, 1]) {
-      const x = sign * (spread - 5);
-      const tall = type === 'B' ? 4 : 16;
-      const support = [[x - 13, -depth], [x + 13, -depth], [x + 13, depth], [x - 13, depth]];
+    for (const [bank, x] of banks.entries()) {
+      const tall = type === 'B' ? 4 : wide && Math.abs(x) < 20 ? 10 : 16;
+      const rail = wide ? 8.5 : 13;
+      const support = [[x - rail, -depth], [x + rail, -depth], [x + rail, depth], [x - rail, depth]];
       polygon(ctx, support.map(([a, b]) => point(a, b, tall)), metal(ctx, 31, 72), '#263442', 2);
       for (let i = perBank - 1; i >= 0; i--) {
-        const z = (i - (perBank - 1) / 2) * step;
+        const z = (i - (perBank - 1) / 2 + (wide ? (bank % 2 - 0.5) * 0.30 : 0)) * step;
         const [cx, cy] = point(x, z, tall + 2);
-        oval(ctx, cx + 2, cy + 5, 7, 5, '#2b3745', '#566773', 1.4);
-        oval(ctx, cx, cy, 7.5, 5.4, '#b2bfc6', '#20313f', 1.9);
-        oval(ctx, cx, cy, 4.6, 3.1, '#344450', '#e4e9e7', 0.8);
+        oval(ctx, cx + 2, cy + 5 * bore, 7 * bore, 5 * bore, '#2b3745', '#566773', 1.4);
+        oval(ctx, cx, cy, 7.5 * bore, 5.4 * bore, '#b2bfc6', '#20313f', 1.9);
+        oval(ctx, cx, cy, 4.6 * bore, 3.1 * bore, '#344450', '#e4e9e7', 0.8);
       }
-      const [rx, ry] = point(x + sign * 9, -depth + 1, tall + 1);
-      const [sx, sy] = point(x + sign * 9, depth - 1, tall + 1);
-      line(ctx, [[rx, ry], [sx, sy]], type === 'V' ? '#b77155' : '#a1babd', 3);
+      const edge = x + Math.sign(x) * (wide ? 6.5 : 9);
+      const [rx, ry] = point(edge, -depth + 1, tall + 1);
+      const [sx, sy] = point(edge, depth - 1, tall + 1);
+      line(ctx, [[rx, ry], [sx, sy]], type === 'V' || wide ? '#b77155' : '#a1babd', 3);
     }
     const [endX, endY] = point(3, -depth - 3, -8);
     oval(ctx, endX, endY, 10, 9, '#465664', '#9da9b0', 2);
@@ -210,7 +213,6 @@
   function lampArt(ctx, kind, part) {
     const front = kind === 'headlights';
     const color = front ? '#d7f7ff' : '#ff6472';
-    const profile = part.profile ?? 1;
     polygon(ctx, [[12, 78], [18, 55], [35, 43], [109, 43], [126, 55], [132, 78], [111, 86], [33, 86]],
       metal(ctx, 35, 91, '#acb8c1', '#324553'), '#718492', 2);
     polygon(ctx, [[28, 75], [44, 67], [100, 67], [116, 75], [106, 80], [38, 80]], '#1a2834');
@@ -221,44 +223,30 @@
       ctx.scale(sign, 1);
       ctx.shadowColor = color;
       ctx.shadowBlur = 6;
-      if (part.optics) {
-        for (const optic of part.optics) {
-          const point = ([x, y]) => [x * 58, 86 - y * 44];
-          polygon(ctx, optic.housing.map(point), '#23323e', '#60717e', 1);
-          for (const trace of optic.traces) line(ctx, trace.map(point), color, 2.1);
-          for (const [x, y, rx, ry] of optic.rings) {
-            const [px, py] = point([x, y]);
-            oval(ctx, px, py, rx * 58, ry * 44, null, color, 1.8);
-          }
-          for (const [x, y, w, h] of optic.tiles) {
-            const [px, py] = point([x - w / 2, y + h / 2]);
-            roundBox(ctx, px, py, w * 58, h * 44, 1, color);
-          }
-        }
-      } else if (front) {
-        if (profile === 0 || profile === 4) {
-          oval(ctx, 35, 59, profile === 4 ? 8 : 15, 9, '#182a39', color, 2);
-          oval(ctx, 51, 57, profile === 4 ? 6 : 4, 6, '#182a39', color, 2);
-        } else if (profile === 1 || profile === 6) {
-          const path = profile === 6 ? [[18, 57], [35, 52], [49, 55], [57, 67]] : [[24, 58], [44, 57], [56, 49]];
-          line(ctx, path, color, 3.1);
-        } else if (profile === 2) {
-          line(ctx, [[21, 57], [54, 55]], color, 3.4);
-        } else if (profile === 3) {
-          for (const x of [25, 34, 43, 52]) roundBox(ctx, x, 54, 5, 6, 1, color);
+      for (const optic of part.optics ?? []) {
+        const point = ([x, y]) => [x * 58, 86 - y * 44];
+        if (optic.oval) {
+          const [x, y, rx, ry] = optic.oval;
+          const [px, py] = point([x, y]);
+          oval(ctx, px, py, rx * 58, ry * 44, '#23323e', '#60717e', 1);
         } else {
-          for (const y of [50, 58, 66]) line(ctx, [[43, y], [55, y + 2]], color, 3.1);
+          polygon(ctx, optic.housing.map(point), '#23323e', '#60717e', 1);
         }
-      } else if (profile === 0 || profile === 5) {
-        if (profile === 5) oval(ctx, 39, 58, 18, 9, '#222431', color, 2.2);
-        else for (const x of [31, 49]) oval(ctx, x, 59, 6.8, 6.8, '#222431', color, 2);
-      } else if (profile === 3) {
-        for (const y of [52, 60]) for (const x of [27, 35, 43, 51]) roundBox(ctx, x, y, 5, 5, 1, color);
-      } else if (profile === 4) {
-        for (const x of [44, 50, 56]) line(ctx, [[x - 2, 51], [x, 59], [x, 70]], color, 2.5);
-      } else {
-        const start = profile === 2 ? 29 : 0;
-        for (const y of profile === 1 ? [56] : [53, 64]) line(ctx, [[start, y], [41, y], [56, y - 4]], color, 2.8);
+        if (optic.prism) {
+          const size = optic.housing.length;
+          const center = optic.housing.reduce(([x, y], [a, b]) => [x + a / size, y + b / size], [0, 0]);
+          polygon(ctx, optic.housing.map(([x, y]) =>
+            point([mix(center[0], x, 0.71), mix(center[1], y, 0.71)])), '#415d70', color, 1.4);
+        }
+        for (const trace of optic.traces ?? []) line(ctx, trace.map(point), color, 2.1);
+        for (const [x, y, rx, ry] of optic.rings ?? []) {
+          const [px, py] = point([x, y]);
+          oval(ctx, px, py, rx * 58, ry * 44, null, color, 1.8);
+        }
+        for (const [x, y, w, h] of optic.tiles ?? []) {
+          const [px, py] = point([x - w / 2, y + h / 2]);
+          roundBox(ctx, px, py, w * 58, h * 44, 1, color);
+        }
       }
       ctx.restore();
     }

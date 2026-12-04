@@ -435,7 +435,6 @@
       name.value = draft.name;
       resizeName(name);
     }
-    byId('platform-name').textContent = physics.option('body', 'platform', draft.body.platform).name;
     byId('build-group').value = draft.group;
     byId('reset-build').disabled = physics.signature(draft) === referenceSignature;
     showPaint();
@@ -497,8 +496,11 @@
       });
       header.append(title, toggle);
       const setting = physics.option('tuning', key, state.draft.tuning[key]);
+      const recommended = physics.recommendPart(state.draft, 'tuning', key);
       row.append(header, create('p', 'electronic-state', active ? copy.enabled : copy.disabled),
         create('p', '', control.detail), create('p', 'electronic-effect', setting.benefit + ' · ' + setting.tradeoff));
+      if (recommended) row.append(create('p', 'part-recommended',
+        format(copy.recommendedSetting, {setting: recommended === 'on' ? copy.enabled : copy.disabled})));
       rack.append(row);
     }
     grid.replaceChildren(rack);
@@ -546,16 +548,23 @@
       showElectronics(grid, focusedPart);
       return;
     }
-    byId('category-count').textContent = format(copy.options, {
-      available: definition.options.filter(item => available(group, slot, item)).length,
-      total: definition.options.length,
-    });
     const current = physics.option(group, slot, draft[group][slot]);
     const priced = physics.price(draft) - current.price;
-    grid.replaceChildren(...definition.options.map(item => {
-      const locked = !available(group, slot, item);
+    const recommended = physics.recommendPart(draft, group, slot);
+    const platform = physics.option('body', 'platform', draft.body.platform);
+    const engine = physics.option('parts', 'engine', draft.parts.engine);
+    const entries = definition.options.map(item => ({
+      item, locked: !available(group, slot, item),
+      fitment: slot === 'engine' ? physics.engineFitment(platform, item) :
+        slot === 'platform' ? physics.engineFitment(item, engine) : null,
+    }));
+    byId('category-count').textContent = format(copy.options, {
+      available: entries.filter(entry => !entry.locked && !entry.fitment).length,
+      total: entries.length,
+    });
+    grid.replaceChildren(...entries.map(({item, locked, fitment}) => {
       const selected = current.id === item.id;
-      const expensive = !selected && !locked && priced + item.price > rules.budget;
+      const expensive = !selected && !locked && !fitment && priced + item.price > rules.budget;
       const card = button('', 'part-card', () => {
         draft[group][slot] = item.id;
         persist();
@@ -564,20 +573,21 @@
       });
       card.dataset.part = item.id;
       card.setAttribute('aria-pressed', String(selected));
-      card.disabled = !selected && (locked || expensive);
+      card.disabled = !selected && Boolean(locked || expensive || fitment);
       card.classList.toggle('is-locked', locked);
       card.classList.toggle('is-expensive', expensive);
       const top = create('span', 'part-top');
       const image = create('span', 'part-image');
       image.append(drawing.partImage(definition.icon, item));
       top.append(image);
-      const status = selected ? copy.fitted : locked ? copy.locked : expensive ? copy.overBudgetLabel : '';
+      const status = selected ? copy.fitted : fitment ? copy.engineBayTooSmall : locked ? copy.locked : expensive ? copy.overBudgetLabel : '';
       if (status) top.append(create('span', 'part-status', status));
       const metrics = slot === 'engine'
         ? item.detail + ' · ' + item.mass + ' ' + copy.massUnit
         : item.detail;
       card.append(top, create('span', 'part-title', item.name), create('span', 'part-detail', metrics),
         create('span', 'part-price mono', credit(item.price)));
+      if (item.id === recommended) card.append(create('span', 'part-recommended', copy.recommended));
       const trades = create('span', 'part-trades');
       const trade = (text, negative) => {
         const node = create('span', 'part-trade' + (negative ? ' negative' : ''));
@@ -596,6 +606,7 @@
       } else if (expensive) {
         trades.append(create('span', 'part-trade', copy.overBudget));
       }
+      if (fitment) trades.append(create('span', 'part-trade', format(db.compatibility[fitment.key], fitment)));
       if (trades.childNodes.length) card.append(trades);
       return card;
     }));
@@ -800,11 +811,11 @@
 
   function garageCard(record) {
     const {build} = record;
-    const {body: {platform}, parts: {engine}} = physics.resolve(build);
+    const engine = physics.option('parts', 'engine', build.parts.engine);
     const card = create('article', 'panel garage-card');
     card.style.setProperty('--car-color', physics.paintOf(build.paint).color);
     const info = create('div', 'garage-card-heading');
-    info.append(create('h3', '', build.name), create('p', 'garage-meta', platform.name + ' · ' + engine.name),
+    info.append(create('h3', '', build.name), create('p', 'garage-meta', engine.name),
       create('strong', 'garage-cost mono', credit(physics.price(build))));
     const records = create('dl', 'garage-records');
     for (const track of db.tracks) {

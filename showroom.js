@@ -134,7 +134,9 @@
         color: '#122231', metalness: 0.50, roughness: 0.17,
         side: THREE.DoubleSide, clearcoat: 0.94, clearcoatRoughness: 0.12, envMapIntensity: 0.66,
       }),
-      lens: surface('#17212a', {metalness: 0.42, roughness: 0.23}),
+      lens: new THREE.MeshPhysicalMaterial({color: '#192632', metalness: 0.38, roughness: 0.20,
+        side: THREE.DoubleSide, clearcoat: 1, clearcoatRoughness: 0.11}),
+      reflector: surface('#668398', {metalness: 0.76, roughness: 0.17}),
       pale: surface('#ddf5ff', {emissive: '#8bdfff', emissiveIntensity: 2.5, roughness: 0.22}),
       red: surface('#f91434', {emissive: '#ff1739', emissiveIntensity: 2.1, roughness: 0.3}),
       carbon: surface('#192026', {metalness: 0.30, roughness: 0.40}),
@@ -333,100 +335,103 @@
     return {top, side, face, width, length, wheelT, halfWidth, cabinZ};
   }
 
-  function lensShell(parent, mat, outline, project, smoothEnds) {
-    const center = outline.reduce(([x, y], [a, b]) => [x + a / outline.length, y + b / outline.length], [0, 0]);
-    const curve = new THREE.CatmullRomCurve3(outline.map(([x, y]) => new THREE.Vector3(x, y, 0)), true,
-      smoothEnds ? 'centripetal' : 'catmullrom', 0.16);
-    skin(parent, mat.lens, (u, v) => {
-      const edge = curve.getPoint(u);
-      return project(mix(center[0], edge.x, v), mix(center[1], edge.y, v), 0.018 + Math.sin(v * Math.PI) * 0.004);
-    }, 48, 8);
-    piping(parent, mat.carbon, outline.map(([x, y]) => project(x, y, 0.020)), 0.007, true);
+  function ovalContour([x, y, rx, ry, shear = 0]) {
+    return ellipse(studio.detail.ringSegments, a => [x + rx * Math.cos(a), y + ry * Math.sin(a) + shear * Math.cos(a)]);
   }
 
-  function newHeadlamp(parent, mat, profile, atHood, atFace) {
-    if (profile === 4) {
-      for (const [x, t, radius] of [[0.645, 0.907, 0.116], [0.865, 0.815, 0.101]]) {
-        lensShell(parent, mat, ellipse(24, a => [x + Math.cos(a) * radius, t + Math.sin(a) * radius * 0.47]), atHood, true);
-        piping(parent, mat.pale, ellipse(22, a => atHood(x + radius * 0.74 * Math.cos(a), t + radius * 0.36 * Math.sin(a), 0.033)), 0.006, true);
-        const optic = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12), mat.metal);
-        optic.scale.set(0.027, 0.015, 0.028);
-        optic.position.set(...atHood(x, t, 0.030));
-        parent.add(optic);
-      }
-    } else if (profile === 5) {
-      const face = (x, y, offset) => atFace(x, y, (offset ?? 0.018) + 0.038);
-      const tower = [[0.775, 0.46], [0.72, 0.92], [0.82, 0.959], [0.952, 0.87], [0.964, 0.49], [0.91, 0.39]];
-      lensShell(parent, mat, tower, face, false);
-      for (const y of [0.52, 0.67, 0.81]) {
-        piping(parent, mat.pale, [[0.83, y], [0.88, y + 0.018], [0.917, y + 0.043]].map(([x, height]) => face(x, height, 0.036)), 0.009);
-      }
-      const lip = [[0.72, 0.99], [0.78, 0.925], [0.90, 0.869], [0.966, 0.917], [0.94, 0.977]];
-      lensShell(parent, mat, lip, atHood, false);
-      piping(parent, mat.pale, [[0.745, 0.977], [0.818, 0.934], [0.91, 0.909]].map(([x, t]) => atHood(x, t, 0.032)), 0.008);
-    } else {
-      const outer = [[0.45, 0.948], [0.65, 0.956], [0.833, 0.90], [0.957, 0.793], [0.977, 0.676]];
-      const inner = [[0.51, 0.911], [0.65, 0.897], [0.786, 0.844], [0.887, 0.754], [0.977, 0.676]];
-      const curve = points => new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-      const edges = [curve(outer), curve(inner)];
-      skin(parent, mat.lens, (u, v) => {
-        const [a, b] = edges.map(edge => edge.getPoint(u));
-        return atHood(mix(a.x, b.x, v), mix(a.y, b.y, v), 0.022);
-      }, 42, 10);
-      piping(parent, mat.pale, Array.from({length: 19}, (_, i) => {
-        const t = i / 18;
-        const [a, b] = edges.map(edge => edge.getPoint(t));
-        return atHood(mix(a.x, b.x, 0.32), mix(a.y, b.y, 0.32), 0.036);
-      }), 0.008);
-    }
+  function roundedContour(outline, mirrorSeam = false) {
+    const {cornerSteps, cornerRound} = studio.detail;
+    return outline.flatMap((point, index) => {
+      if (mirrorSeam && point[0] === 0) return [point];
+      const neighbors = [outline.at(index - 1), outline[(index + 1) % outline.length]];
+      const [a, b] = neighbors.map(neighbor => point.map((value, axis) => mix(value, neighbor[axis], cornerRound)));
+      return Array.from({length: cornerSteps + 1}, (_, step) => {
+        const t = step / cornerSteps;
+        return point.map((value, axis) => mix(mix(a[axis], value, t), mix(value, b[axis], t), t));
+      });
+    });
   }
 
-  function newTaillamp(parent, mat, profile, face) {
-    if (profile === 4) {
-      const outline = [[0.72, 0.86], [0.92, 0.95], [0.977, 0.78], [0.947, 0.45], [0.81, 0.41], [0.76, 0.58]];
-      lensShell(parent, mat, outline, face, false);
-      for (const x of [0.813, 0.867, 0.919]) {
-        piping(parent, mat.red, [[x - 0.020, 0.83], [x, 0.70], [x + 0.014, 0.51]].map(([a, y]) => face(a, y, 0.038)), 0.008);
-      }
-      return;
-    }
-    if (profile === 5) {
-      const ring = (a, outer) => [0.62 + Math.cos(a) * outer * 0.313, 0.735 + Math.sin(a) * outer * 0.197];
-      lensShell(parent, mat, ellipse(32, a => ring(a, 1.12)), face, true);
-      piping(parent, mat.red, ellipse(30, a => face(...ring(a, 0.87), 0.039)), 0.010, true);
-      piping(parent, mat.carbon, ellipse(30, a => face(...ring(a, 0.66), 0.032)), 0.008, true);
-      return;
-    }
-    for (const [height, tip, thickness] of [[0.83, 0.085, 0.010], [0.64, 0.16, 0.008]]) {
-      const rail = x => height - Math.abs(x) ** 5 * tip;
-      skin(parent, mat.lens, (u, v) => {
-        const x = mix(0, 0.971, u);
-        return face(x, rail(x) + (v - 0.5) * 0.106, 0.026);
-      }, 48, 5);
-      piping(parent, mat.red, Array.from({length: 14}, (_, i) => {
-        const x = 0.965 * i / 13;
-        return face(x, rail(x), 0.041);
-      }), thickness);
-    }
+  function insetContour(outline, scale, mirrorSeam = false) {
+    const center = outline.reduce(([x, y], [u, v]) => [x + u / outline.length, y + v / outline.length], [0, 0]);
+    return outline.map(([x, y]) => [mirrorSeam && x === 0 ? 0 : mix(center[0], x, scale), mix(center[1], y, scale)]);
+  }
+
+  function bevelBand(parent, material, outer, inner, project, foot, crown) {
+    skin(parent, material, (u, v) => {
+      const distance = u * outer.length;
+      const edge = Math.floor(distance) % outer.length;
+      const next = (edge + 1) % outer.length;
+      const along = distance % 1;
+      const angle = v * Math.PI / 2;
+      const radius = 1 - Math.cos(angle);
+      const [x, y] = outer[edge].map((value, axis) => mix(
+        mix(value, outer[next][axis], along), mix(inner[edge][axis], inner[next][axis], along), radius));
+      return project(x, y, mix(foot, crown, Math.sin(angle)));
+    }, outer.length * 2, studio.detail.bevelSteps);
+  }
+
+  function profiledPanel(parent, surface, edge, outline, project, [foot, crown, inset], mirrorSeam = false) {
+    const inner = insetContour(outline, inset, mirrorSeam);
+    bevelBand(parent, edge, outline, inner, project, foot, crown);
+    curvedPanel(parent, surface, inner, (x, y) => project(x, y, crown), [], studio.detail.panelSteps);
+    return inner;
+  }
+
+  function profiledRail(parent, material, path, project, [width, height, depth], loop = false, segments = studio.detail.railSegments) {
+    const curve = new THREE.CatmullRomCurve3(path.map(([x, y]) => new THREE.Vector3(x, y, 0)), loop, 'centripetal');
+    const steps = Math.max(segments, path.length * 2);
+    const cross = Array.from({length: steps + 1}, (_, i) => {
+      const t = i / steps;
+      const {x, y} = curve.getPoint(t);
+      const tangent = curve.getTangent(t);
+      const [dx, dy] = [-tangent.y, tangent.x];
+      const nearby = 0.002;
+      const base = project(x, y, depth);
+      const side = project(x + dx * nearby, y + dy * nearby, depth);
+      const metres = Math.hypot(...side.map((value, axis) => value - base[axis]));
+      const span = nearby * width / Math.max(metres, nearby / 8);
+      return [x, y, dx * span, dy * span];
+    });
+    skin(parent, material, (u, v) => {
+      const [x, y, dx, dy] = cross[Math.round(u * steps)];
+      const angle = v * tau;
+      const crossWidth = Math.cos(angle);
+      const section = Math.sign(crossWidth) * Math.sqrt(Math.abs(crossWidth));
+      return project(x + dx * section, y + dy * section, depth + height * Math.sin(angle));
+    }, steps, studio.detail.railSides);
   }
 
   function fittedOptics(parent, mat, optics, light, surface) {
+    const {lamp} = studio.detail;
     for (const item of optics) {
-      const base = surface(item.surface);
-      const onPanel = (x, y, depth) => base(x, y, depth + (item.surface === 'face' ? 0.012 : 0));
-      curvedPanel(parent, mat.lens, item.housing, (x, y) => onPanel(x, y, 0.021));
-      piping(parent, mat.carbon, item.housing.map(([x, y]) => onPanel(x, y, 0.026)), 0.006, true);
-      for (const trace of item.traces) {
-        const points = trace.map(([x, y]) => onPanel(x, y, 0.039));
-        const [first, last] = [trace[0], trace.at(-1)];
+      const project = surface(item.surface);
+      const bias = (item.surface === 'face' ? lamp.faceOffset : 0) + (item.offset ?? 0);
+      const at = (x, y, depth) => project(x, y, depth + bias);
+      const mirrorSeam = item.surface === 'face';
+      const outline = item.oval ? ovalContour(item.oval) : roundedContour(item.housing, mirrorSeam);
+      const gasket = insetContour(outline, lamp.case[2], mirrorSeam);
+      bevelBand(parent, mat.carbon, outline, gasket, at, lamp.case[0], lamp.case[1]);
+      const glass = profiledPanel(parent, mat.lens, mat.rim, gasket, at, lamp.glass, mirrorSeam);
+      if (item.prism) {
+        const projector = insetContour(glass, lamp.projectorInset);
+        const rim = profiledPanel(parent, mat.reflector, mat.metal, projector, at, lamp.projector);
+        profiledRail(parent, light, rim, at, lamp.ringLight, true);
+      }
+      for (const trace of item.traces ?? []) {
+        const first = trace[0];
+        const last = trace.at(-1);
         const loop = first[0] === last[0] && first[1] === last[1];
-        piping(parent, light, loop ? points.slice(0, -1) : points, 0.009, loop);
+        profiledRail(parent, light, loop ? trace.slice(0, -1) : trace, at, lamp.rail, loop);
       }
-      for (const [x, y, rx, ry] of item.rings) {
-        piping(parent, light, ellipse(26, a => onPanel(x + rx * Math.cos(a), y + ry * Math.sin(a), 0.040)), 0.007, true);
+      for (const ring of item.rings ?? []) {
+        const contour = ovalContour(ring);
+        profiledRail(parent, mat.rim, contour, at, lamp.ringSeat, true);
+        profiledRail(parent, light, contour, at, lamp.ringLight, true);
       }
-      for (const [x, y, w, h] of item.tiles) {
-        skin(parent, light, (u, v) => onPanel(x + (u - 0.5) * w, y + (v - 0.5) * h, 0.042), 4, 3);
+      for (const [x, y, w, h] of item.tiles ?? []) {
+        const tile = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
+        profiledPanel(parent, light, mat.rim, roundedContour(tile), at, lamp.tile);
       }
     }
   }
@@ -459,12 +464,35 @@
 
   function intake(parent, mat, outline, face, profile, depth) {
     const back = recess(parent, mat, outline, face, depth);
-    const patterns = [
-      [[6, 0], [8, 1]], [[5, 0]], [[10, 1]], [[3, 0]], [[6, 0], [8, 1]],
-      [[9, 1]], [[4, 0], [1, 1]], [[6, 0], [7, 1]], [[7, 1]],
-    ];
-    const rake = profile === 5 || profile === 7 ? 0.19 : 0;
-    for (const [count, vertical] of patterns[profile]) {
+    bevelBand(parent, mat.carbon, outline, insetContour(outline, 0.95), face, 0.002, -depth * 0.24);
+    const design = studio.detail.grilles[profile];
+    if (design.cells) {
+      const [columns, rows, openness] = design.cells;
+      const xs = back.map(([x]) => x);
+      const ys = back.map(([, y]) => y);
+      const left = Math.min(...xs);
+      const bottom = Math.min(...ys);
+      const width = (Math.max(...xs) - left) / columns;
+      const height = (Math.max(...ys) - bottom) / rows;
+      const holes = [];
+      const inside = ([x, y]) => {
+        const ranges = sectionCuts(back, y);
+        return ranges.some((start, i) => i % 2 === 0 && x > start + width * 0.04 && x < ranges[i + 1] - width * 0.04);
+      };
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+          const x = left + (column + 0.5 + row % 2 * 0.5) * width;
+          const y = bottom + (row + 0.5) * height;
+          const hex = ellipse(6, a => [x + Math.cos(a) * width * openness * 0.54, y + Math.sin(a) * height * openness * 0.60]);
+          if (hex.every(inside)) holes.push(roundedContour(hex));
+        }
+      }
+      const surface = (x, y) => face(x, y, -depth * 0.50);
+      curvedPanel(parent, profile === 4 ? mat.rim : mat.carbon, back, surface, holes, studio.detail.cornerSteps);
+      for (const hole of holes) bevelBand(parent, mat.carbon, hole, insetContour(hole, 0.86), face, -depth * 0.50, -depth * 0.81);
+      return;
+    }
+    for (const [count, vertical, rake] of design.bars) {
       const points = vertical ? back.map(([x,y]) => [y, x - y * rake]) : back;
       const bounds = points.map(point => point[1]);
       for (let i = 1; i <= count; i++) {
@@ -475,9 +503,11 @@
           if (span < 0.028) continue;
           const bar = [0.04, 0.50, 0.96].map(t => {
             const along = cuts[j] + t * span;
-            return vertical ? face(row + along * rake, along, -depth * .59) : face(along, row, -depth * .57);
+            return vertical ? [row + along * rake, along] : [along, row];
           });
-          piping(parent, profile === 8 ? mat.rim : mat.carbon, bar, profile === 3 ? .007 : .0038);
+          const offset = -depth * (rake < 0 ? 0.69 : 0.57);
+          profiledRail(parent, profile === 8 ? mat.rim : mat.carbon, bar, face, [...design.rail, offset],
+            false, studio.detail.railSegments / 2);
         }
       }
     }
@@ -530,7 +560,7 @@
   }
 
   function fascia(parent, mat, body, form) {
-    const {face, top, length} = form;
+    const {face, top} = form;
     const {frontBumper, rearBumper, headlights, taillights, grille, hood} = body;
     const front = (x, y, offset = 0.012) => face(1, x, y, offset);
     const rear = (x, y, offset = 0.012) => face(-1, x, y, offset);
@@ -545,32 +575,7 @@
     for (const sign of [-1, 1]) {
       const atFront = (x, y, offset) => front(x * sign, y, offset);
       const lensAt = (x, t, offset = 0.014) => top(t, x * sign, offset);
-      if (headlights.optics) {
-        fittedOptics(parent, mat, headlights.optics, mat.pale, name => name === 'face' ? atFront : lensAt);
-      } else if (headlights.profile >= 4) {
-        newHeadlamp(parent, mat, headlights.profile, lensAt, atFront);
-      } else {
-        const head = [
-          ellipse(26, angle => [0.76 + 0.157 * Math.cos(angle), 0.82 + 0.113 * Math.sin(angle) - 0.036 * Math.cos(angle)]),
-          [[0.57, 0.899], [0.68, 0.77], [0.89, 0.674], [0.963, 0.683], [0.933, 0.793], [0.78, 0.932]],
-          [[0.46, 0.912], [0.51, 0.858], [0.88, 0.797], [0.967, 0.81], [0.965, 0.885], [0.71, 0.922]],
-          [[0.565, 0.934], [0.62, 0.824], [0.805, 0.763], [0.927, 0.753], [0.949, 0.835], [0.795, 0.944]],
-        ][headlights.profile];
-        lensShell(parent, mat, head, lensAt, headlights.profile === 0);
-        const script = [
-          [[0.625, 0.837], [0.710, 0.910], [0.832, 0.889], [0.891, 0.804], [0.794, 0.735], [0.668, 0.759]],
-          [[0.609, 0.895], [0.766, 0.895], [0.902, 0.774], [0.925, 0.716]],
-          [[0.504, 0.886], [0.688, 0.893], [0.852, 0.859], [0.943, 0.841]],
-          [[0.604, 0.911], [0.696, 0.899], [0.797, 0.872], [0.905, 0.825]],
-        ][headlights.profile];
-        if (headlights.profile === 3) {
-          for (const [x, t] of script) box(parent, mat.pale, [0.057, 0.018, 0.039], lensAt(x, t, 0.029), sign * -0.32);
-        } else {
-          piping(parent, mat.pale, script.map(([x, t]) => lensAt(x, t, 0.033)), headlights.profile === 2 ? 0.008 : 0.010, headlights.profile === 0);
-          if (headlights.profile === 1) piping(parent, mat.pale, [[0.667, 0.863], [0.788, 0.851], [0.861, 0.796]].map(([x, y]) =>
-            lensAt(x, y, 0.036)), 0.006);
-        }
-      }
+      fittedOptics(parent, mat, headlights.optics, mat.pale, name => name === 'face' ? atFront : lensAt);
       if (hood.profile > 0) {
         const atHood = (x, t, offset = 0.006) => top(t, sign * x, offset);
         const seam = [[0.22, 0.38], [0.34, 0.57], [0.37, 0.75], [0.28, 0.968]];
@@ -593,73 +598,85 @@
     }
     rearDetails(parent, mat, rearBumper.fascia, rear);
 
-    const lamp = (x, y) => rear(x, y, 0.032);
     for (const sign of [-1, 1]) {
-      if (taillights.optics) {
-        fittedOptics(parent, mat, taillights.optics, mat.red, () => (x, y, offset) => rear(x * sign, y, offset));
-        continue;
-      }
-      if (taillights.profile >= 4) {
-        newTaillamp(parent, mat, taillights.profile, (x, y, offset) => rear(x * sign, y, offset + 0.014));
-        continue;
-      }
-      const atTail = (x, y) => rear(x * sign, y, 0.020);
-      curvedPanel(parent, mat.lens, [[0.04, 0.69], [0.17, 0.86], [0.92, 0.86], [0.984, 0.70], [0.85, 0.56], [0.18, 0.57]], atTail);
-      if (taillights.profile === 0) {
-        for (const x of [0.49, 0.78]) {
-          piping(parent, mat.red, ellipse(18, a => lamp(sign * (x + 0.112 * Math.cos(a)), 0.71 + 0.127 * Math.sin(a))), 0.009, true);
-        }
-      } else if (taillights.profile === 1) {
-        piping(parent, mat.red, [0, 0.34, 0.67, 0.91, 0.98].map(x => lamp(x * sign, 0.755 - x ** 4 * 0.048)), 0.012);
-      } else if (taillights.profile === 2) {
-        for (const y of [0.65, 0.79]) {
-          piping(parent, mat.red, [[0.36, y + 0.05], [0.64, y], [0.91, y - 0.043]].map(([x, b]) => lamp(sign * x, b)), 0.009);
-        }
-      } else {
-        for (const x of [0.4, 0.54, 0.68, 0.82]) {
-          for (const y of [0.65, 0.77]) box(parent, mat.red, [0.071, 0.040, 0.018], lamp(sign * x, y));
-        }
-      }
+      fittedOptics(parent, mat, taillights.optics, mat.red, () => (x, y, offset) => rear(x * sign, y, offset));
     }
-    if (body.spoiler.profile) {
-      const {profile: variant, design} = body.spoiler;
-      const centerY = top(-0.95, 0)[1];
-      if (variant === 4) {
-        skin(parent, mat.carbon, (u, v) => {
-          const x = (u * 2 - 1) * (design?.span ?? 0.92);
-          const [tx, y, z] = top(-0.966, x);
-          return [tx, y + v * ((design?.lift ?? 0.054) + 0.031 * Math.abs(x)), z - v * 0.048];
-        }, 48, 10);
-        return;
+    spoilerDetails(parent, mat, body.spoiler, form);
+  }
+
+  function closedFoil(parent, material, thickness, sample, spanSegments = studio.detail.wingSpanSegments) {
+    skin(parent, material, (span, angle) => {
+      const chord = (1 - Math.cos(angle * tau)) / 2;
+      // A closed trailing-edge airfoil section with a rounded leading edge.
+      const section = 5 * (0.2969 * Math.sqrt(chord) - 0.1260 * chord - 0.3516 * chord ** 2 +
+        0.2843 * chord ** 3 - 0.1036 * chord ** 4);
+      const tip = smooth(0, 0.08, Math.min(span, 1 - span));
+      const offset = Math.sign(0.5 - angle) * section * thickness * tip;
+      return sample(span, chord, offset);
+    }, spanSegments, studio.detail.wingChordSegments);
+  }
+
+  function spoilerDetails(parent, mat, spoiler, form) {
+    const {profile, design} = spoiler;
+    if (!profile) return;
+    const {top, width, length, halfWidth} = form;
+    const details = studio.detail.spoiler;
+    if (profile === 1) {
+      closedFoil(parent, mat.paint, details.duckThickness, (u, v, h) => {
+        const [x, y, z] = top(mix(-0.878, -0.994, v), (u * 2 - 1) * 0.91);
+        return [x, y + v * 0.051 + 0.010 + h, z - v * 0.011];
+      });
+      return;
+    }
+    if (profile === 4) {
+      closedFoil(parent, mat.carbon, details.lipThickness, (u, v, h) => {
+        const x = (u * 2 - 1) * (design?.span ?? 0.92);
+        const [tx, y, z] = top(-0.966, x);
+        return [tx, y + v * ((design?.lift ?? 0.054) + 0.031 * Math.abs(x)), z - v * 0.048 + h];
+      });
+      return;
+    }
+    if (profile === 6) {
+      for (const sign of [-1, 1]) {
+        closedFoil(parent, mat.carbon, details.podThickness, (u, v, h) => {
+          const [x, y, z] = top(-0.921, sign * mix(0.28, 0.98, u));
+          return [x, y + 0.021 + 0.096 * u * v + h, z + mix(0.056, -0.150 - u * 0.043, v)];
+        }, studio.detail.wingSpanSegments / 2);
       }
-      if (variant === 6) {
-        for (const sign of [-1, 1]) {
-          skin(parent, mat.carbon, (u, v) => {
-            const [x, y, z] = top(-0.921, sign * mix(0.28, 0.98, u));
-            return [x, y + 0.021 + 0.096 * u * v, z + mix(0.056, -0.150 - u * 0.043, v)];
-          }, 26, 12);
-        }
-        return;
-      }
-      const wingZ = -length + (variant === 1 ? 0.07 : 0.225);
-      const wingY = centerY + (design?.lift ?? [0, 0.028, 0.217, 0.344, 0, 0.275][variant]);
-      const span = form.width * (design?.span ?? (variant === 1 ? 0.91 : 0.96));
-      skin(parent, variant === 1 ? mat.paint : mat.carbon, (u, v) => {
-        const x = (u * 2 - 1) * span;
-        const crown = Math.abs(x / span) ** 3 * (variant === 1 ? 0.019 : 0.049);
-        return [x, wingY + crown + v * 0.043, wingZ + mix(0.14, -0.125 - Math.min(variant, 3) * 0.017, v)];
-      }, 48, 10);
-      if (variant === 5) {
-        skin(parent, mat.carbon, (u, v) => [(u * 2 - 1) * span * 0.99, wingY + 0.097 + v * 0.049, wingZ - 0.10 - v * 0.132], 48, 10);
-      }
-      if (variant > 1) {
-        for (const sign of [-1, 1]) {
-          const x = span * sign * (variant === 2 ? 0.67 : 0.42);
-          const stand = box(parent, mat.carbon, [0.047, wingY - centerY + 0.027, 0.090],
-            [x, (wingY + centerY) / 2, wingZ + 0.012]);
-          stand.rotation.x = variant === 2 ? -0.16 : 0.28;
-          box(parent, mat.carbon, [0.026, 0.103 + variant * 0.012, variant === 5 ? 0.364 : 0.251], [span * sign, wingY + 0.041, wingZ]);
-        }
+      return;
+    }
+
+    const wingZ = -length + 0.225;
+    const wingY = top(-0.95, 0)[1] + (design?.lift ?? [0, 0, 0.217, 0.344, 0, 0.275][profile]);
+    const span = width * (design?.span ?? 0.96);
+    const crownAt = u => Math.abs(u * 2 - 1) ** 3 * 0.049;
+    closedFoil(parent, mat.carbon, details.wingThickness, (u, v, h) => {
+      const tip = smooth(0.79, 1, Math.abs(u * 2 - 1));
+      return [(u * 2 - 1) * span, wingY + crownAt(u) + v * 0.043 + h,
+        wingZ + mix(0.14, -0.125 - Math.min(profile, 3) * 0.017, v) * (1 - tip * 0.13)];
+    });
+    if (profile === 5) {
+      closedFoil(parent, mat.carbon, details.wingThickness * 0.72, (u, v, h) =>
+        [(u * 2 - 1) * span * 0.99, wingY + crownAt(u) + 0.097 + v * 0.049 + h, wingZ - 0.10 - v * 0.132]);
+    }
+
+    for (const sign of [-1, 1]) {
+      const supportX = span * sign * (profile === 2 ? 0.67 : 0.42);
+      const [, deckY, deckZ] = top(-0.905, supportX / halfWidth(-0.905));
+      const swan = profile !== 2;
+      closedFoil(parent, mat.carbon, details.standThickness, (u, v, h) => {
+        const sweep = Math.sin(u * Math.PI) * (swan ? 0.078 : 0.026);
+        return [supportX + h, mix(deckY - 0.016, wingY + (swan ? 0.041 : 0.016), u),
+          mix(deckZ, wingZ + (swan ? 0.065 : 0.019), u) + sweep + (0.5 - v) * 0.107];
+      }, studio.detail.wingSpanSegments / 2);
+
+      const tall = profile === 5 ? 0.209 : 0.133;
+      const aft = profile === 5 ? -0.242 : -0.140;
+      const plate = roundedContour([[aft, 0.032], [aft + 0.012, tall - 0.024], [0.026, tall],
+        [0.136, tall * 0.56], [0.098, 0.026], [-0.024, 0.012]]);
+      for (const side of [-1, 1]) {
+        profiledPanel(parent, mat.carbon, mat.carbon, plate,
+          (z, height, h) => [span * sign * 0.987 + h * side, wingY + height, wingZ + z], [0, 0.013, 0.93]);
       }
     }
   }
@@ -667,24 +684,26 @@
   function sideDetails(parent, mat, body, form) {
     const {door, mirror, skirt, frontFender, rearFender, platform} = body;
     const {side, top, wheelT, length} = form;
+    const doorStyle = studio.detail.door;
     for (const sign of [-1, 1]) {
       const at = (t, u, offset = 0.012) => side(t, u, sign, offset);
-      const doorLine = [[-wheelT + 0.16, 0.88], [-0.375, 0.40], [-0.335, 0.11],
-        [0.253, 0.12], [0.344, 0.43], [0.416, 0.89], [0.28, 0.964], [-0.209, 0.959]];
-      piping(parent, mat.gap, doorLine.map(([t, u]) => at(t, u, 0.007)), 0.0037, true);
+      const doorLine = roundedContour([[-wheelT + 0.16, 0.88], [-0.375, 0.40], [-0.335, 0.11],
+        [0.253, 0.12], [0.344, 0.43], [0.416, 0.89], [0.28, 0.964], [-0.209, 0.959]]);
+      const [hemFoot, hemCrown, hemInset] = doorStyle.hem;
+      bevelBand(parent, mat.paint, doorLine, insetContour(doorLine, hemInset), at, hemFoot, hemCrown);
+      profiledRail(parent, mat.gap, doorLine, at, doorStyle.seam, true);
       const handleAt = -0.265 + door.profile * 0.022;
-      piping(parent, mat.carbon, [[handleAt - 0.060, 0.82], [handleAt, 0.823], [handleAt + 0.045, 0.822]].map(([t, y]) =>
-        at(t, y, 0.013)), 0.008);
+      const handle = roundedContour([[handleAt - 0.061, 0.802], [handleAt + 0.038, 0.806],
+        [handleAt + 0.047, 0.839], [handleAt - 0.047, 0.844]]);
+      profiledPanel(parent, door.design?.lineShift > 0 ? mat.paint : mat.rim, mat.gap, handle, at, doorStyle.handle);
       if (door.profile > 0 && door.profile < 4) {
         const scoop = [[-0.447, 0.76], [-0.383, 0.87 - door.profile * 0.018], [0.105 - 0.07 * door.profile, 0.45],
           [-0.221, 0.28], [-0.399, 0.31]];
-        const funnel = (t, u) => at(t, u, door.profile === 3 ? 0.035 : 0.017);
-        shape(parent, door.profile === 3 ? mat.carbon : mat.gap, scoop, funnel);
-        piping(parent, mat.carbon, scoop.map(([t, u]) => funnel(t, u)), 0.008, true);
+        const place = (t, u, z) => at(t, u, z + (door.profile === 3 ? 0.015 : 0));
+        profiledPanel(parent, door.profile === 3 ? mat.carbon : mat.gap, mat.carbon, roundedContour(scoop), place, doorStyle.scoop);
         if (door.profile >= 2) {
           for (const u of [0.42, 0.53, 0.66]) {
-            piping(parent, mat.rim, [[-0.407, u], [-0.345, u - 0.043], [-0.290, u - 0.075]].map(([t, y]) =>
-              at(t, y, 0.027)), 0.005);
+            profiledRail(parent, mat.rim, [[-0.398, u], [-0.345, u - 0.043], [-0.290, u - 0.075]], place, [0.005, 0.003, 0.021]);
           }
         }
       }
@@ -692,24 +711,29 @@
         for (const line of [
           [[-0.43, 0.77], [-0.19, 0.69], [0.01, 0.46], [0.29, 0.52]],
           [[-0.36, 0.28], [-0.03, 0.34], [0.24, 0.39], [0.32, 0.48]],
-        ]) piping(parent, mat.carbon, line.map(([t, y]) => at(t + (door.design?.lineShift ?? 0), y, 0.010)), 0.005);
+        ]) {
+          const place = (t, u, z) => at(t + (door.design?.lineShift ?? 0), u, z);
+          profiledRail(parent, mat.carbon, line, place, [0.0038, 0.0021, 0.008]);
+          const highlight = (t, u, z) => place(t, u + 0.012, z);
+          profiledRail(parent, mat.paint, line, highlight, [0.0061, 0.0031, 0.010]);
+        }
       }
       if (door.profile === 5) {
         for (const y of [0.56, 0.70, 0.84]) {
           const gill = [[-0.452, y - 0.136], [-0.402, y], [-0.30, y + 0.028], [-0.18, y - 0.065], [-0.329, y - 0.10]];
           const place = (t, u, z) => at(t + (door.design?.lineShift ?? 0), u, z);
-          curvedPanel(parent, mat.gap, gill, (t, u) => place(t, u, 0.031));
-          piping(parent, mat.rim, gill.slice(0, 4).map(([t, u]) => place(t, u, 0.034)), 0.005);
+          profiledPanel(parent, mat.gap, mat.carbon, roundedContour(gill), place, doorStyle.gill);
+          profiledRail(parent, mat.rim, gill.slice(0, 4), place, [0.0038, 0.0024, 0.034]);
         }
       }
       if (door.profile === 6) {
-        shape(parent, mat.gap, [[-0.459, 0.40], [-0.402, 0.89], [-0.22, 0.76], [0.13, 0.56], [-0.22, 0.20]],
-          (t, u) => at(t, u, 0.032));
-        skin(parent, mat.paint, (u, v) => {
-          const t = mix(-0.457, 0.181, v);
-          const center = mix(0.73, 0.36, smooth(0, 0.74, v));
-          return at(t, center + (u - 0.5) * 0.124, 0.017 + 0.10 * Math.sin(Math.PI * v));
-        }, 11, 38);
+        const cut = roundedContour([[-0.459, 0.40], [-0.402, 0.89], [-0.22, 0.76], [0.13, 0.56], [-0.22, 0.20]]);
+        profiledPanel(parent, mat.gap, mat.carbon, cut, at, doorStyle.scoop);
+        closedFoil(parent, mat.paint, doorStyle.bladeThickness, (u, v, h) => {
+          const t = mix(-0.457, 0.181, u);
+          const center = mix(0.73, 0.36, smooth(0, 0.74, u));
+          return at(t, center + (v - 0.5) * 0.124, 0.017 + 0.10 * Math.sin(Math.PI * u) + h);
+        });
       }
       const skirtEnd = wheelT - 0.165;
       const skirtRanges = skirt.profile === 6 ? [[0, 0.19], [0.27, 0.42], [0.50, 0.65], [0.73, 1]] : [[0, 1]];

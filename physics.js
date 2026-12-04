@@ -49,8 +49,17 @@
     return Object.values(selected).flatMap(Object.values).reduce((sum, part) => sum + part.price, 0);
   }
 
+  function engineFitment(platform, engine) {
+    if (!engine.bay) return null;
+    const [length, width] = db.compatibility.engineBays[platform.id];
+    if (engine.bay[0] > length || engine.bay[1] > width) return {key: 'engine', engine: engine.name};
+    return null;
+  }
+
   function fitment(build) {
-    const {parts: {brakes, tires, wheels}} = resolve(build);
+    const {body: {platform}, parts: {engine, brakes, tires, wheels}} = resolve(build);
+    const engineIssue = engineFitment(platform, engine);
+    if (engineIssue) return engineIssue;
     if (wheels.diameter < brakes.minWheel) {
       return {key: 'rotor', part: brakes.name, size: brakes.minWheel};
     }
@@ -298,6 +307,54 @@
       -p.gravity * p.maxLongitudinal, p.gravity * p.maxLongitudinal);
   }
 
+  function balanceScore(car) {
+    const {conditions, weights, minimumAcceleration} = db.rules.recommendation;
+    const mass = car.staticMass + car.fuelStart;
+    const straight = {curvature: 0, grade: 0};
+    let score = 0;
+    for (const condition of conditions) {
+      const {speeds, tireTemp, brakeTemp, curvature, standingStart} = condition;
+      let time = 0;
+      let previousGear = gearForce(car, speeds[0]).gear;
+      for (let i = 1; i < speeds.length; i++) {
+        const speed = (speeds[i - 1] + speeds[i]) / 2;
+        const {force, gear} = gearForce(car, speed);
+        const grip = gripForces(car, condition, straight, speed, mass, tireTemp);
+        const acceleration = driveAcceleration(car, grip, straight, speed, mass, force, standingStart);
+        time += (speeds[i] - speeds[i - 1]) / Math.max(minimumAcceleration, acceleration) +
+          Math.abs(gear - previousGear) * car.parts.gearbox.shift;
+        previousGear = gear;
+      }
+      const topSpeed = speeds.at(-1);
+      const cornerSpeed = gripSpeed(car, condition, {curvature}, mass, tireTemp);
+      const brakingGrip = gripForces(car, condition, straight, topSpeed, mass, tireTemp);
+      const temperature = p.thermalAir + (brakeTemp - p.thermalAir) / car.brakeCooling;
+      const deceleration = brakeForce(car, brakingGrip, temperature) / mass;
+      const cruiseFuel = resistance(car, straight, topSpeed, mass) * car.parts.engine.bsfc / car.efficiency;
+      // Compare proportional gains across metrics measured in different units.
+      score += weights.acceleration * Math.log((topSpeed - speeds[0]) / time) +
+        weights.cornering * Math.log(cornerSpeed) + weights.braking * Math.log(deceleration) -
+        weights.efficiency * Math.log(cruiseFuel);
+    }
+    return score;
+  }
+
+  function recommendPart(build, group, slot) {
+    const current = build[group][slot];
+    let recommendation;
+    let best = -Infinity;
+    for (const item of db[group][slot].options) {
+      const candidate = {...build, [group]: {...build[group], [slot]: item.id}};
+      if (fitment(candidate)) continue;
+      const score = balanceScore(vehicle(candidate));
+      if (score > best || (score === best && item.id === current)) {
+        best = score;
+        recommendation = item.id;
+      }
+    }
+    return recommendation;
+  }
+
   function launchTime(car, track, row, mass, temperature) {
     let time = 0;
     let lastGear = 0;
@@ -432,5 +489,6 @@
     return result;
   }
 
-  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, vehicle, probe, worldTrack, simulate};
+  window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, engineFitment,
+    recommendPart, vehicle, probe, worldTrack, simulate};
 })();

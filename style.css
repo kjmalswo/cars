@@ -207,7 +207,6 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .project { display: flex; align-items: center; gap: 5px; margin: 2px 0 0; color: var(--stage-ink); width: max-content; max-width: 100%; }
 .project-name { font-size: clamp(1.6rem, 2.6vw, 2.37rem); font-weight: 850; letter-spacing: -.045em; font-style: italic; color: var(--stage-text); padding: 0 3px 1px 0; border: 1px solid transparent; background: transparent; pointer-events: auto; max-width: 100%; }
 .project-name:hover, .project-name:focus { border-bottom-color: var(--stage-ink); outline: none; }
-.platform-name { display: block; color: var(--stage-ink); font-size: .76rem; font-weight: 630; }
 .view-buttons { z-index: 2; position: absolute; top: 19px; right: 18px; display: flex; gap: 2px; background: var(--stage-controls); border: 1px solid var(--stage-control-outline); border-radius: 7px; padding: 3px; }
 .view-buttons button { border: 0; background: none; color: var(--stage-ink); border-radius: 4px; padding: 5px 7px; font-size: .72rem; white-space: nowrap; }
 .view-buttons button:hover, .view-buttons button[aria-pressed="true"] { color: var(--stage-text); background: var(--stage-control-active); }
@@ -278,6 +277,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .part-title { color: var(--text); font-size: .95rem; font-weight: 820; margin-top: 9px; letter-spacing: -.05em; }
 .part-detail { color: var(--muted); font-size: .73rem; margin-top: 3px; }
 .part-price { color: var(--text); font-size: .83rem; font-weight: 740; margin-top: 8px; }
+.part-recommended { display: block; color: var(--blue); font-size: .74rem; font-weight: 800; margin-top: 4px; }
 .part-card[aria-pressed="true"] .part-price { color: var(--accent); }
 .part-card.is-expensive .part-price, .part-card.is-expensive .part-status,
 .part-card.is-expensive .part-trades > :last-child { color: var(--budget-error); }
@@ -298,6 +298,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .electronic-control p { font-size: .79rem; line-height: 1.45; color: var(--muted); margin-top: 6px; }
 .electronic-control .electronic-state { font-weight: 750; color: var(--accent); }
 .electronic-control .electronic-effect { border-top: 1px solid var(--line-soft); padding-top: 7px; }
+.electronic-control .part-recommended { color: var(--blue); }
 
 .test-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(276px, .37fr); gap: 17px; align-items: start; }
 .test-main,.test-controls { display: grid; min-width: 0; gap: 14px; }

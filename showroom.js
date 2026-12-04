@@ -150,6 +150,40 @@
     };
   }
 
+  function roofIntake(parent, material, cabin, geometry, scoop) {
+    const {start, end, width, height} = scoop;
+    const arch = x => Math.cos(x * Math.PI / 2);
+    skin(parent, material.paint, (u, v) => {
+      const x = 2 * u - 1;
+      const span = width * arch(v);
+      return cabin(mix(start, end, v), x * span, 1, arch(x) * height * (1 - smooth(0, 1, v)));
+    }, geometry.crossSegments, Math.ceil((end - start) * geometry.panelSegments));
+    skin(parent, material.gap, (u, v) => {
+      const x = (2 * u - 1) * 0.86;
+      return cabin(mix(start, end, 0.03), x * width, 1, mix(geometry.windowSeal, arch(x) * height * 0.86, v));
+    }, geometry.crossSegments, studio.detail.bevelSteps);
+    const lip = Array.from({length: geometry.crossSegments + 1}, (_, i) => {
+      const x = 2 * i / geometry.crossSegments - 1;
+      return cabin(start, x * width, 1, arch(x) * height);
+    });
+    piping(parent, material.paint, lip, geometry.windowSeal);
+  }
+
+  function flyingButtresses(parent, material, top, cabin, geometry, braces) {
+    for (const sign of [-1, 1]) {
+      const start = cabin(braces.cabin[0], sign * braces.cabin[1], 1, -braces.depth / 3);
+      const end = top(braces.deck[0], sign * braces.deck[1], -braces.depth / 3);
+      skin(parent, material.paint, (u, v) => {
+        const cross = v * tau;
+        const arch = Math.sin(Math.PI * u);
+        const taper = Math.sqrt(arch);
+        return [mix(start[0], end[0], smooth(0, 1, u)) + Math.sin(cross) * braces.width * taper,
+          mix(start[1], end[1], u) + braces.curve * arch + Math.cos(cross) * braces.depth * taper,
+          mix(start[2], end[2], u)];
+      }, geometry.panelSegments / 2, geometry.crossSegments);
+    }
+  }
+
   function shell(parent, material, body, tireRadius, rideHeight) {
     const {platform, hood, roof, rearFender, frontFender, frontBumper, rearBumper, door, deck} = body;
     const width = platform.width / 2;
@@ -233,8 +267,13 @@
       const sideCut = slot * (form?.pinch ?? 1) * bell(-0.03, 0.32, t) * Math.sin(Math.PI * u) ** 2;
       const crease = (form?.waistCrease ?? 0) * bell(-0.06, 0.53, t) * bell(0.60 + t * 0.31, 0.081, u);
       const lateral = Math.sin(Math.PI * u);
+      let channel = 0;
+      if (sculpt?.sideChannel) {
+        const [center, length, belt, height, slope, depth] = sculpt.sideChannel;
+        channel = depth * bell(center, length, t) * bell(belt + slope * (t - center), height, u);
+      }
       const x = sculpt ? Math.abs(edge[0]) * mix(sculpt.sillWidth, 1, smooth(0, 1, u)) +
-          (sculpt.flankCrown + lip * 0.022) * lateral ** 2 - sideCut - crease * lateral ** 2
+          (sculpt.flankCrown + lip * 0.022 - crease - channel) * lateral ** 2 - sideCut
         : Math.abs(edge[0]) * (0.89 + 0.11 * u ** 0.48) + (0.020 + lip * 0.022) * lateral - sideCut - crease;
       return [sign * (x + offset), mix(Math.min(edge[1] - 0.016, archBottom(t)), edge[1], u), edge[2]];
     };
@@ -297,6 +336,8 @@
     cabinCap(roofEnd, 1, [2, 3, 6].includes(deck.profile) ? material.carbon
       : [4, 5].includes(deck.profile) ? material.paint : material.window);
     if (roof.profile === 3) cabinCap(roofStart, roofEnd, material.paint, 0.88);
+    if (sculpt?.roofScoop) roofIntake(parent, material, cabin, geometry, sculpt.roofScoop);
+    if (sculpt?.buttresses) flyingButtresses(parent, material, top, cabin, geometry, sculpt.buttresses);
     if (roof.profile === 6) {
       for (const sign of [-1, 1]) skin(parent, material.paint, (u, v) => {
         const t = mix(roofStart + 0.02, roofEnd + 0.05, v);
@@ -442,6 +483,7 @@
       const project = surface(item.surface);
       const bias = (item.surface === 'face' ? lamp.faceOffset : 0) + (item.offset ?? 0);
       const at = (x, y, depth) => project(x, y, depth + bias);
+      const rail = item.thin ? lamp.thinRail : lamp.rail;
       const mirrorSeam = item.surface === 'face';
       const outline = item.oval ? ovalContour(item.oval) : roundedContour(item.housing, mirrorSeam);
       const gasket = insetContour(outline, lamp.case[2], mirrorSeam);
@@ -456,7 +498,7 @@
         const first = trace[0];
         const last = trace.at(-1);
         const loop = first[0] === last[0] && first[1] === last[1];
-        profiledRail(parent, light, loop ? trace.slice(0, -1) : trace, at, lamp.rail, loop);
+        profiledRail(parent, light, loop ? trace.slice(0, -1) : trace, at, rail, loop);
       }
       for (const ring of item.rings ?? []) {
         const contour = ovalContour(ring);
@@ -466,6 +508,23 @@
       for (const [x, y, w, h] of item.tiles ?? []) {
         const tile = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
         profiledPanel(parent, light, mat.rim, roundedContour(tile), at, lamp.tile);
+      }
+      for (const emitter of item.emitters ?? []) {
+        profiledPanel(parent, light, mat.reflector, roundedContour(emitter), at, lamp.emitter);
+      }
+      for (const lens of item.lenses ?? []) {
+        const rim = ovalContour(lens);
+        const {inset, seat, rise, segments} = lamp.dome;
+        bevelBand(parent, mat.rim, rim, insetContour(rim, inset), at, lamp.glass[1], seat);
+        skin(parent, mat.reflector, (u, v) => {
+          const [x, y, rx, ry, shear = 0] = lens;
+          const angle = u * tau;
+          const tilt = v * Math.PI / 2;
+          const radius = Math.sin(tilt) * inset;
+          return at(x + rx * radius * Math.cos(angle), y + radius * (ry * Math.sin(angle) + shear * Math.cos(angle)),
+            seat + rise * Math.cos(tilt));
+        }, studio.detail.ringSegments, segments);
+        profiledRail(parent, light, rim, at, lamp.ringLight, true);
       }
     }
   }
@@ -922,7 +981,7 @@
     const material = palette(paintOf(build.paint));
     const parent = new THREE.Group();
     parent.userData.platform = car.body.platform;
-    parent.userData.fasciaProjectors = car.body.headlights.optics[0].prism;
+    parent.userData.fasciaProjectors = car.body.headlights.focusFascia || car.body.headlights.optics[0].prism;
     parent.userData.coat = material.paint;
     const body = new THREE.Group();
     const rise = car.tuning.rideHeight.offset;

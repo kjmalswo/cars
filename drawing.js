@@ -260,6 +260,11 @@
           const [px, py] = point([x - w / 2, y + h / 2]);
           roundBox(ctx, px, py, w * 58, h * 44, 1, color);
         }
+        for (const emitter of optic.emitters ?? []) polygon(ctx, emitter.map(point), color, '#60717e', 0.65);
+        for (const [x, y, rx, ry] of optic.lenses ?? []) {
+          const [px, py] = point([x, y]);
+          oval(ctx, px, py, rx * 58, ry * 44, '#78a0b5', color, 1.2);
+        }
       }
       ctx.restore();
     }

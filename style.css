@@ -363,6 +363,7 @@ select:disabled { opacity: .63; }
 .result-stats, .sector-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .sector-results { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 11px; }
 .result-card .telemetry-cell dd { font-size: .84rem; }
+.result-register { margin-top: 12px; min-height: 36px; width: 100%; }
 .unlock-note { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 13px; padding: 12px; background: var(--soft); border: 1px solid var(--soft-border); color: var(--text); border-radius: 8px; font-size: .84rem; line-height: 1.45; }
 .unlock-note span { color: var(--accent); background: var(--panel); border-radius: 4px; padding: 3px 7px; }
 

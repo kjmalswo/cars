@@ -105,11 +105,14 @@
     const bestTimes = bestLapTimes(builds, 'records', matchingBalance ? usable.bestTimes : undefined);
     const previousBestTimes = bestLapTimes(builds, 'previousRecords', matchingBalance
       ? usable.previousBestTimes : {...usable.previousBestTimes, ...usable.bestTimes});
+    const draftLaps = matchingBalance && typeof usable.draftLaps?.configuration === 'string'
+      ? {configuration: usable.draftLaps.configuration, records: lapRecords(usable.draftLaps.records)} : null;
     const savedColors = Array.isArray(usable.savedColors) ? usable.savedColors.map(color => physics.paintOf(color).id) : [];
     return {
       version: rules.version,
       lapRevision: rules.lapRevision,
       draft: physics.fromDefaults(usable.draft),
+      draftLaps,
       nextId: Math.max(Number.isSafeInteger(usable.nextId) ? usable.nextId : 1, builds.length + 1),
       builds,
       bestTimes,
@@ -185,7 +188,7 @@
   let importing;
   let running;
   const latest = new Map();
-  let pendingLoad;
+  let pendingGarageSave;
   let pendingDelete;
   let specBubble;
   let specAnchor;
@@ -279,7 +282,7 @@
       persist();
     });
     name.addEventListener('keydown', event => { if (event.key === 'Enter') name.blur(); });
-    byId('save-vehicle').addEventListener('click', saveDraft);
+    byId('save-vehicle').addEventListener('click', () => requestGarageSave(state.draft));
     byId('test-draft').addEventListener('click', () => {
       const key = buildIdentity(state.draft);
       const comparisons = selectedTestVehicles().filter(({build}) => buildIdentity(build) !== key);
@@ -300,7 +303,8 @@
       persist();
       showGarage();
     });
-    byId('garage-load').addEventListener('close', settleLoad);
+    byId('garage-load').addEventListener('close', settleGarageSave);
+    byId('overwrite-target').addEventListener('change', updateGarageSaveTarget);
     byId('garage-comparison').addEventListener('close', settleComparison);
     byId('garage-delete').addEventListener('close', settleDelete);
     byId('track-select').addEventListener('change', event => selectTestTrack(event.target.value));
@@ -665,22 +669,30 @@
     return JSON.stringify([build.name, build.group, build.paint, physics.signature(build)]);
   }
 
-  function savedCar(build) {
-    const key = buildIdentity(build);
-    const match = state.builds.find(record => buildIdentity(record.build) === key);
-    if (match) return {record: match, new: false};
-    const record = {id: 'car-' + state.nextId++, build: physics.fromDefaults(build), records: {}, previousRecords: {}};
-    state.builds.unshift(record);
-    return {record, new: true};
+  function rememberLap(records, trackId, result) {
+    if (!records[trackId] || result.time < records[trackId].time) records[trackId] = result;
   }
 
-  function saveDraft() {
-    const warning = problem(state.draft);
-    if (warning) return announce(warning);
-    const result = savedCar(state.draft);
-    announce(format(result.new ? copy.saved : copy.savedAlready, {name: result.record.build.name}));
-    persist();
+  function saveGarageCar(build, replacement) {
+    const configuration = physics.signature(build);
+    const record = replacement ?? {id: 'car-' + state.nextId++, records: {}, previousRecords: {}};
+    if (replacement && configuration !== physics.signature(replacement.build)) {
+      record.records = {};
+      record.previousRecords = {};
+    }
+    record.build = build;
+    if (state.draftLaps?.configuration === configuration) {
+      for (const [trackId, result] of Object.entries(state.draftLaps.records)) rememberLap(record.records, trackId, result);
+    }
+    if (!replacement) state.builds.unshift(record);
+  }
+
+  function finishGarageRegistration(build, replacement) {
+    saveGarageCar(build, replacement);
+    const stored = persist();
     showProgress();
+    if (currentPage === 'test') showLineup();
+    announce(stored ? format(copy.saved, {name: build.name}) : copy.storageError);
   }
 
   function rankGarage(records, order, trackId) {
@@ -851,37 +863,71 @@
     dialog.showModal();
   }
 
-  function requestLoad(record) {
+  function garageName(name) {
+    return name.trim().normalize().toLowerCase();
+  }
+
+  function requestGarageSave(build, loadRecord) {
     const dialog = byId('garage-load');
-    if (dialog.open || pendingLoad) return;
+    if (dialog.open || pendingGarageSave) return;
+    const snapshot = physics.fromDefaults(build);
+    const warning = problem(snapshot);
+    if (warning && !loadRecord) return announce(warning);
+    const name = garageName(snapshot.name);
+    const matches = warning ? [] : state.builds.filter(record => garageName(record.build.name) === name);
+    if (!loadRecord && !matches.length) return finishGarageRegistration(snapshot);
+
     hideSpecBubble();
-    pendingLoad = record.id;
+    pendingGarageSave = {build: snapshot, loadId: loadRecord?.id, matches: matches.map(record => record.id), warning};
     dialog.returnValue = 'cancel';
-    byId('load-description').textContent = format(copy.saveBeforeLoadDetail, {draft: state.draft.name, name: record.build.name});
-    const warning = problem(state.draft);
+    byId('load-title').textContent = loadRecord ? copy.saveBeforeLoad : copy.overwriteVehicleTitle;
+    byId('load-description').textContent = loadRecord
+      ? format(copy.saveBeforeLoadDetail, {draft: snapshot.name, name: loadRecord.build.name})
+      : format(copy.overwriteVehicleDetail, {name: snapshot.name});
+    showWarning('load-duplicate', loadRecord && matches.length ? copy.overwriteVehicleTitle : '');
     showWarning('load-warning', warning);
-    byId('save-and-load').disabled = Boolean(warning);
+    byId('load-without-save').hidden = !loadRecord;
+    byId('save-and-load').textContent = loadRecord
+      ? (matches.length ? copy.overwriteAndLoad : copy.saveAndLoad) : copy.overwriteVehicle;
+    byId('overwrite-target-label').hidden = matches.length < 2;
+    setOptions('overwrite-target', [['', copy.overwriteTargetPlaceholder], ...matches.map(({id, build}, index) => [
+      id, format(copy.overwriteTargetOption, {number: index + 1,
+        group: db.garage.groups.find(group => group.id === build.group).name,
+        engine: physics.option('parts', 'engine', build.parts.engine).name, price: credit(physics.price(build))}),
+    ])], '', false);
+    updateGarageSaveTarget();
     dialog.showModal();
   }
 
-  function settleLoad() {
-    const id = pendingLoad;
-    pendingLoad = null;
+  function updateGarageSaveTarget() {
+    const action = pendingGarageSave;
+    byId('save-and-load').disabled = !action || Boolean(action.warning) ||
+      (action.matches.length > 1 && !byId('overwrite-target').value);
+  }
+
+  function settleGarageSave() {
+    const action = pendingGarageSave;
+    pendingGarageSave = null;
     const choice = byId('garage-load').returnValue;
-    if (choice !== 'save' && choice !== 'discard') return;
-    const record = state.builds.find(car => car.id === id);
-    if (!record) return;
-    const draft = state.draft;
+    if (!action || (choice !== 'save' && choice !== 'discard')) return;
+    const {build, loadId, matches} = action;
+    const toLoad = state.builds.find(record => record.id === loadId)?.build;
+    if (loadId && !toLoad) return;
     if (choice === 'save') {
-      const warning = problem(draft);
+      const warning = problem(build);
       if (warning) return announce(warning);
-      savedCar(draft);
+      const targetId = matches.length === 1 ? matches[0] : byId('overwrite-target').value;
+      const replacement = state.builds.find(record => record.id === targetId && matches.includes(record.id));
+      if (matches.length && !replacement) return;
+      if (!toLoad) return finishGarageRegistration(build, replacement);
+      saveGarageCar(build, replacement);
     }
-    state.draft = physics.fromDefaults(record.build);
+    if (!toLoad) return;
+    state.draft = physics.fromDefaults(toLoad);
     const stored = persist();
     navigate('workshop');
     if (currentGroup === 'body') focusPart(activeSlots.body);
-    announce(stored ? format(choice === 'save' ? copy.loadedWithSaved : copy.loaded, {draft: draft.name, name: record.build.name}) : copy.storageError);
+    announce(stored ? format(choice === 'save' ? copy.loadedWithSaved : copy.loaded, {draft: build.name, name: toLoad.name}) : copy.storageError);
   }
 
   function garageLap(record, trackId) {
@@ -974,9 +1020,7 @@
     if (!record) return null;
     state.builds = state.builds.filter(entry => entry.id !== id);
     garageSelection.delete(id);
-    const key = buildIdentity(record.build);
-    running?.discarded.add(key);
-    if ([...latest.values()].some(lap => lap.entries.some(entry => !entry.imported && buildIdentity(entry.build) === key))) latest.clear();
+    if ([...latest.values()].some(lap => lap.entries.some(entry => entry.id === id))) latest.clear();
     if (testSelection.includes(id)) {
       testSelection = testSelection.filter(entry => entry !== id);
       if (!testSelection.length) testSelection.push('draft');
@@ -1059,7 +1103,7 @@
     compare.dataset.compareCar = record.id;
     compare.setAttribute('aria-label', format(copy.garageSelectVehicle, {name: build.name}));
     const actions = create('div', 'garage-buttons');
-    actions.append(button(copy.load, 'button secondary', () => requestLoad(record)),
+    actions.append(button(copy.load, 'button secondary', () => requestGarageSave(state.draft, record)),
       button(copy.test, 'button secondary', () => prepare(record.id)),
       button(copy.exportVehicle, 'button secondary', () => exportVehicle(build)),
       button(copy.removeVehicle, 'button danger', () => deleteFromGarage(record)));
@@ -1373,7 +1417,7 @@
     const track = tracks.get(state.trackId);
     const circuits = allTracks ? [...tracks.values()] : [track];
     const setups = vehicles.map(vehicle => ({...vehicle, build: physics.fromDefaults(vehicle.build)}));
-    running = {time: 0, calculating: circuits[0], circuitCount: circuits.length, results: new Map(), discarded: new Set()};
+    running = {time: 0, calculating: circuits[0], circuitCount: circuits.length, results: new Map()};
     latest.clear();
     showTest();
     try {
@@ -1425,8 +1469,20 @@
     running.frame = requestAnimationFrame(advance);
   }
 
+  function storeTestLap(trackId, entry) {
+    const configuration = physics.signature(entry.build);
+    const {sample, ...result} = entry.result;
+    if (entry.id === 'draft') {
+      if (state.draftLaps?.configuration !== configuration) state.draftLaps = {configuration, records: {}};
+      rememberLap(state.draftLaps.records, trackId, result);
+      return;
+    }
+    const record = state.builds.find(record => record.id === entry.id);
+    if (record && configuration === physics.signature(record.build)) rememberLap(record.records, trackId, result);
+  }
+
   function finish() {
-    const {results, frame, discarded} = running;
+    const {results, frame} = running;
     cancelAnimationFrame(frame);
     running = undefined;
     let localTest = false;
@@ -1440,12 +1496,7 @@
         const previous = bestTime(track);
         completed = research(track, time, previous);
         if (time < previous) state.bestTimes[id] = time;
-        for (const entry of local) {
-          if (discarded.has(buildIdentity(entry.build))) continue;
-          const {record} = savedCar(entry.build);
-          const {sample, ...result} = entry.result;
-          if (!record.records[id] || result.time < record.records[id].time) record.records[id] = result;
-        }
+        for (const entry of local) storeTestLap(id, entry);
       }
       latest.set(id, {entries, research: completed});
     }
@@ -1513,7 +1564,7 @@
     byId('result-delta').textContent = !second ? '' : delta === 0 ? copy.tied
       : format(copy.advantage, {name: fastest.build.name, delta: (delta / 1000).toFixed(3)});
     let rank = 1;
-    byId('result-grid').replaceChildren(...ranked.map(({build, result, index, milliseconds, imported, fileName}, i) => {
+    byId('result-grid').replaceChildren(...ranked.map(({id, build, result, index, milliseconds, imported, fileName}, i) => {
       const card = create('article', 'result-card');
       card.style.setProperty('--series', seriesColors[index]);
       if (fileName) card.title = fileName;
@@ -1539,6 +1590,7 @@
       const splits = create('dl', 'sector-results');
       splits.append(...result.sectors.map((seconds, i) => label(format(copy.sector, {number: i + 1}), elapsed(seconds), '', 'telemetry-cell')));
       card.append(header, lap, stats, splits);
+      if (id === 'draft') card.append(button(copy.registerInGarage, 'button secondary result-register', () => requestGarageSave(build)));
       return card;
     }));
     const note = byId('unlock-note');

@@ -215,14 +215,16 @@
       <button type="button" id="garage-compare" class="button garage-compare-submit" hidden></button>
     </section>
   </main>
-  <dialog id="garage-load" class="panel garage-dialog" aria-labelledby="load-title" aria-describedby="load-description">
+  <dialog id="garage-load" class="panel garage-dialog" aria-labelledby="load-title" aria-describedby="load-description load-duplicate">
     <form method="dialog">
       <h2 id="load-title" data-copy="saveBeforeLoad"></h2>
       <p id="load-description"></p>
+      <p id="load-duplicate" hidden></p>
       <p id="load-warning" class="inline-warning" hidden></p>
+      <label id="overwrite-target-label" class="select-label" hidden><span data-copy="overwriteTarget"></span><select id="overwrite-target"></select></label>
       <div class="dialog-actions">
         <button class="button secondary" type="submit" value="cancel" data-copy="cancel" autofocus></button>
-        <button class="button secondary" type="submit" value="discard" data-copy="loadWithoutSave"></button>
+        <button class="button secondary" type="submit" value="discard" id="load-without-save" data-copy="loadWithoutSave"></button>
         <button class="button primary" type="submit" value="save" id="save-and-load" data-copy="saveAndLoad"></button>
       </div>
     </form>

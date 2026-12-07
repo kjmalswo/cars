@@ -288,14 +288,12 @@
     const archA = 39 - (chassis.wheelbase - 2.65) * 14;
     const archB = 109 + (chassis.wheelbase - 2.65) * 14;
     const top = 39 - raised - (kind === 'roof' ? variant * 2.4 : 0);
+    const cabinX = t => mix(rear, front, 0.5 + (chassis.cabin + (0.5 - t) * chassis.cabinLength) / chassis.length);
     ctx.beginPath();
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
     if (chassis.form) {
-      const roofPoints = chassis.form.roofLine.slice().reverse().map(([t, fraction]) => {
-        const z = chassis.cabin + (0.5 - t) * chassis.cabinLength;
-        return [mix(rear, front, 0.5 + z / chassis.length), mix(54, top, fraction)];
-      });
+      const roofPoints = chassis.form.roofLine.slice().reverse().map(([t, fraction]) => [cabinX(t), mix(54, top, fraction)]);
       ctx.lineTo(...roofPoints[0]);
       for (const [i, point] of roofPoints.slice(1, -1).entries()) {
         const next = roofPoints[i + 2];
@@ -326,10 +324,34 @@
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#505f6e';
     ctx.stroke();
-    polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
-      [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
-    line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
-    line(ctx, [[51, 80], [53, 61], [91, 58], [92, 71], [86, 79]], '#344956', 1.2);
+    const sculpt = chassis.form?.sculpt;
+    if (kind === 'platform' && sculpt) {
+      const profile = chassis.form.roofLine;
+      const interpolate = (points, station, column) => {
+        const index = points.findIndex(([t]) => t >= station);
+        const a = points[index - 1];
+        const b = points[index];
+        return mix(a[column], b[column], (station - a[0]) / (b[0] - a[0]));
+      };
+      const glassPoint = (t, u) => [cabinX(t), mix(54, top + 3, u * interpolate(profile, t, 1))];
+      const {glass, pillars, doorStations} = sculpt;
+      const upper = glass.map(([t, , edge]) => glassPoint(t, edge));
+      const lower = glass.map(([t, edge]) => glassPoint(t, edge)).reverse();
+      polygon(ctx, [...upper, ...lower], '#283d4c', '#c3d4d7', 1.1);
+      for (const t of pillars) {
+        line(ctx, [glassPoint(t, interpolate(glass, t, 2)), glassPoint(t, interpolate(glass, t, 1))], '#889aa5', 1.3);
+      }
+      if (doorStations) {
+        const sill = doorStations.slice().reverse().map(t => [cabinX(t), 77]);
+        line(ctx, [[sill[0][0], 57], ...sill, [sill.at(-1)[0], 57]], '#344956', 1.2);
+        for (const [x] of sill.slice(1, -1)) line(ctx, [[x, 54], [x, 77]], '#344956', 1.2);
+      }
+    } else {
+      polygon(ctx, [[49 + peak, 55], [59 + peak, top + 5], [74 + peak, top + 2], [83 + peak, top + 5],
+        [94 + peak, 55], [73 + peak, 57]], '#283d4c', '#c3d4d7', 1.1);
+      line(ctx, [[73 + peak, top + 3], [72 + peak, 56]], '#889aa5', 1.3);
+      line(ctx, [[51, 80], [53, 61], [91, 58], [92, 71], [86, 79]], '#344956', 1.2);
+    }
     const emphasis = '#f2e3a7';
     if (kind === 'door') polygon(ctx, [[55, 62], [90, 61], [87 - variant * 2, 78], [54, 79]], null, emphasis, 1.9);
     if (kind === 'mirror') oval(ctx, 91, 58 - variant * 1.5, 5 + variant, 2.8, emphasis, '#253848');

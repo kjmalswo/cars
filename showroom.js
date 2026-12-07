@@ -192,6 +192,11 @@
     const form = platform.form;
     const sculpt = form?.sculpt;
     const geometry = sculpt ? studio.sculptedBody : studio;
+    const upperGrille = sculpt?.upperGrille ?? [];
+    const lowerIntakeScale = upperGrille.length ? geometry.lowerIntakeScale : 1;
+    const lowerOpening = outline => outline.map(([x, y]) => [x, y * lowerIntakeScale]);
+    const frontContours = [...frontOpenings(frontBumper.fascia).map(lowerOpening), ...upperGrille];
+    const frontBlades = frontBumper.fascia.blades.map(lowerOpening);
     const ground = form?.ground ?? 0.17;
     const stations = [-1, -0.85, -wheelT, -0.32, 0.05, 0.31, wheelT, 0.81, 1];
     const widths = form?.widths ?? [0.78, 0.94, 0.98, 0.98, 0.91, 0.96, 0.968, 0.96, 0.77];
@@ -246,7 +251,12 @@
       if (sculpt) {
         const [center, spread, crown] = sculpt.bonnetCrown;
         const tip = clamp((Math.abs(t) - geometry.tipStart) / (1 - geometry.tipStart), 0, 1);
-        y += crown * bell(center, spread, t) * (1 - across ** 2) ** 2 - sculpt.tipRound[t > 0 ? 1 : 0] * tip ** 2;
+        const taper = (1 - across ** 2) ** 2;
+        y += crown * bell(center, spread, t) * taper - sculpt.tipRound[t > 0 ? 1 : 0] * tip ** 2;
+        if (sculpt.deckCrown) {
+          const [deckCenter, deckSpan, deckLift] = sculpt.deckCrown;
+          y += deckLift * bell(deckCenter, deckSpan, t) * taper;
+        }
       }
       const signed = Math.sign(x) * across;
       return [halfWidth(t) * signed, y + offset, sweep(t, signed)];
@@ -282,7 +292,12 @@
       const height = clamp(fraction, 0, 1);
       const fascia = direction > 0 ? frontBumper.fascia : rearBumper.fascia;
       const round = sculpt ? sculpt.tipRound[direction > 0 ? 1 : 0] : 0;
-      const curve = (fascia.curve + round) * Math.sin(height * Math.PI) * (1 - x ** 4);
+      let bow = fascia.curve + round;
+      if (direction < 0 && sculpt?.tailKnee) {
+        const [center, span, depth] = sculpt.tailKnee;
+        bow += depth * bell(center, span, height);
+      }
+      const curve = bow * Math.sin(height * Math.PI) * (1 - x ** 4);
       const edge = side(direction, height, Math.sign(x) || 1);
       const section = sculpt ? mix(sculpt.sillWidth, 1, smooth(0, 1, height)) : mix(0.89, 1, height ** 0.48);
       const taper = mix(point[0] * section, edge[0] * Math.abs(x), Math.abs(x) ** 6);
@@ -292,7 +307,7 @@
     skin(parent, material.paint, (u, v) => top(2 * v - 1, 2 * u - 1), transversal, longitudinal);
     for (const sign of [-1, 1]) {
       skin(parent, material.paint, (u, v) => side(2 * v - 1, sign < 0 ? 1 - u : u, sign), transversal, longitudinal * 2);
-      const openings = sign > 0 ? frontOpenings(frontBumper.fascia) : rearBumper.fascia.diffusers;
+      const openings = sign > 0 ? frontContours : rearBumper.fascia.diffusers;
       curvedPanel(parent, material.paint, [[-1,0],[1,0],[1,1],[-1,1]],
         (x, v) => face(sign, x, v), openings, fasciaSegments);
     }
@@ -407,7 +422,7 @@
         piping(parent, material.carbon, fin, deck.profile === 2 ? 0.014 : 0.009);
       }
     }
-    return {top, side, face, width, length, wheelT, halfWidth, cabinZ};
+    return {top, side, face, width, length, wheelT, halfWidth, cabinZ, frontContours, frontBlades};
   }
 
   function ovalContour([x, y, rx, ry, shear = 0]) {
@@ -606,12 +621,11 @@
     }
   }
 
-  function frontDetails(parent, mat, fascia, face, grille) {
-    const openings = frontOpenings(fascia);
-    for (const outline of openings) {
+  function frontDetails(parent, mat, fascia, face, grille, {frontContours, frontBlades}) {
+    for (const outline of frontContours) {
       intake(parent, mat, outline, face, grille.profile, .067);
     }
-    for (const blade of fascia.blades) {
+    for (const blade of frontBlades) {
       piping(parent, mat.carbon, blade.map(([x, y]) => face(x, y, -.022)), .008);
     }
     skin(parent, mat.carbon, (u, v) => {
@@ -657,7 +671,7 @@
     const {frontBumper, rearBumper, headlights, taillights, grille, hood} = body;
     const front = (x, y, offset = 0.012) => face(1, x, y, offset);
     const rear = (x, y, offset = 0.012) => face(-1, x, y, offset);
-    frontDetails(parent, mat, frontBumper.fascia, front, grille);
+    frontDetails(parent, mat, frontBumper.fascia, front, grille, form);
 
     if (hood.profile === 5 && !hood.design) {
       const duct = [[-0.24, 0.79], [-0.17, 0.65], [0.075, 0.62], [0.18, 0.53], [0.27, 0.56],
@@ -778,21 +792,27 @@
     const {door, mirror, skirt, frontFender, rearFender, platform} = body;
     const {side, top, wheelT, length} = form;
     const doorStyle = studio.detail.door;
+    const doorEdges = platform.form?.sculpt?.doorStations?.map(t => form.cabinZ(t) / length);
+    const doorLine = roundedContour([[-wheelT + 0.16, 0.88], [-0.375, 0.40], [-0.335, 0.11],
+      [0.253, 0.12], [0.344, 0.43], [0.416, 0.89], [0.28, 0.964], [-0.209, 0.959]]);
+    const [hemFoot, hemCrown, hemInset] = doorStyle.hem;
+    const handleAt = -0.265 + door.profile * 0.022;
+    const handle = roundedContour([[handleAt - 0.061, 0.802], [handleAt + 0.038, 0.806],
+      [handleAt + 0.047, 0.839], [handleAt - 0.047, 0.844]]);
     for (const sign of [-1, 1]) {
       const at = (t, u, offset = 0.012) => side(t, u, sign, offset);
-      const doorLine = roundedContour([[-wheelT + 0.16, 0.88], [-0.375, 0.40], [-0.335, 0.11],
-        [0.253, 0.12], [0.344, 0.43], [0.416, 0.89], [0.28, 0.964], [-0.209, 0.959]]);
-      const [hemFoot, hemCrown, hemInset] = doorStyle.hem;
-      bevelBand(parent, mat.paint, doorLine, insetContour(doorLine, hemInset), at, hemFoot, hemCrown);
-      profiledRail(parent, mat.gap, doorLine, at, doorStyle.seam, true);
-      const handleAt = -0.265 + door.profile * 0.022;
-      const handle = roundedContour([[handleAt - 0.061, 0.802], [handleAt + 0.038, 0.806],
-        [handleAt + 0.047, 0.839], [handleAt - 0.047, 0.844]]);
-      profiledPanel(parent, door.design?.lineShift > 0 ? mat.paint : mat.rim, mat.gap, handle, at, doorStyle.handle);
+      const doors = doorEdges ? doorEdges.slice(1).map((edge, index) => (t, u, offset) =>
+        at(mix(doorEdges[index], edge, (t + 0.48) / 0.922), u, offset)) : [at];
+      for (const panel of doors) {
+        bevelBand(parent, mat.paint, doorLine, insetContour(doorLine, hemInset), panel, hemFoot, hemCrown);
+        profiledRail(parent, mat.gap, doorLine, panel, doorStyle.seam, true);
+        profiledPanel(parent, door.design?.lineShift > 0 ? mat.paint : mat.rim, mat.gap, handle, panel, doorStyle.handle);
+      }
+      const frontDoor = doors.at(-1);
       if (door.profile > 0 && door.profile < 4) {
         const scoop = [[-0.447, 0.76], [-0.383, 0.87 - door.profile * 0.018], [0.105 - 0.07 * door.profile, 0.45],
           [-0.221, 0.28], [-0.399, 0.31]];
-        const place = (t, u, z) => at(t, u, z + (door.profile === 3 ? 0.015 : 0));
+        const place = (t, u, z) => frontDoor(t, u, z + (door.profile === 3 ? 0.015 : 0));
         profiledPanel(parent, door.profile === 3 ? mat.carbon : mat.gap, mat.carbon, roundedContour(scoop), place, doorStyle.scoop);
         if (door.profile >= 2) {
           for (const u of [0.42, 0.53, 0.66]) {
@@ -805,7 +825,7 @@
           [[-0.43, 0.77], [-0.19, 0.69], [0.01, 0.46], [0.29, 0.52]],
           [[-0.36, 0.28], [-0.03, 0.34], [0.24, 0.39], [0.32, 0.48]],
         ]) {
-          const place = (t, u, z) => at(t + (door.design?.lineShift ?? 0), u, z);
+          const place = (t, u, z) => frontDoor(t + (door.design?.lineShift ?? 0), u, z);
           profiledRail(parent, mat.carbon, line, place, [0.0038, 0.0021, 0.008]);
           const highlight = (t, u, z) => place(t, u + 0.012, z);
           profiledRail(parent, mat.paint, line, highlight, [0.0061, 0.0031, 0.010]);
@@ -814,18 +834,18 @@
       if (door.profile === 5) {
         for (const y of [0.56, 0.70, 0.84]) {
           const gill = [[-0.452, y - 0.136], [-0.402, y], [-0.30, y + 0.028], [-0.18, y - 0.065], [-0.329, y - 0.10]];
-          const place = (t, u, z) => at(t + (door.design?.lineShift ?? 0), u, z);
+          const place = (t, u, z) => frontDoor(t + (door.design?.lineShift ?? 0), u, z);
           profiledPanel(parent, mat.gap, mat.carbon, roundedContour(gill), place, doorStyle.gill);
           profiledRail(parent, mat.rim, gill.slice(0, 4), place, [0.0038, 0.0024, 0.034]);
         }
       }
       if (door.profile === 6) {
         const cut = roundedContour([[-0.459, 0.40], [-0.402, 0.89], [-0.22, 0.76], [0.13, 0.56], [-0.22, 0.20]]);
-        profiledPanel(parent, mat.gap, mat.carbon, cut, at, doorStyle.scoop);
+        profiledPanel(parent, mat.gap, mat.carbon, cut, frontDoor, doorStyle.scoop);
         closedFoil(parent, mat.paint, doorStyle.bladeThickness, (u, v, h) => {
           const t = mix(-0.457, 0.181, u);
           const center = mix(0.73, 0.36, smooth(0, 0.74, u));
-          return at(t, center + (v - 0.5) * 0.124, 0.017 + 0.10 * Math.sin(Math.PI * u) + h);
+          return frontDoor(t, center + (v - 0.5) * 0.124, 0.017 + 0.10 * Math.sin(Math.PI * u) + h);
         });
       }
       const skirtEnd = wheelT - 0.165;

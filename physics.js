@@ -8,7 +8,9 @@
   const mix = (a, b, amount) => a + (b - a) * amount;
 
   function option(group, slot, id) {
-    return db[group][slot].options.find(item => item.id === id);
+    const replacements = db.compatibility.platformReplacements;
+    const currentId = group === 'body' && slot === 'platform' && Object.hasOwn(replacements, id) ? replacements[id] : id;
+    return db[group][slot].options.find(item => item.id === currentId);
   }
 
   function paintOf(value) {

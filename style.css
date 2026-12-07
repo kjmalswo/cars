@@ -260,7 +260,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .catalogue-heading h2 { font-size: 1.36rem; font-weight: 820; letter-spacing: -.055em; }
 .catalogue-count { color: var(--chip-ink); background: var(--chip); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; white-space: nowrap; font-size: .72rem; font-weight: 660; }
 .catalogue-heading p { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; line-height: 1.45; letter-spacing: -.032em; }
-.ride-height-shortcut { min-height: 36px; margin: 0 0 12px; }
+.catalogue-action { min-height: 36px; margin: 0 0 12px; }
 .parts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .part-card { position: relative; border: 1px solid var(--line); background: var(--panel); display: block; text-align: left; width: 100%; min-height: 173px; padding: 12px; border-radius: 10px; line-height: 1.35; transition: border-color .15s, background .15s, transform .15s; overflow: hidden; }
 .part-card:hover:enabled { background: var(--panel-hover); border-color: var(--panel-outline); transform: translateY(-1px); }

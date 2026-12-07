@@ -102,6 +102,11 @@
     return setting?.front ?? platform.awd;
   }
 
+  function axlePositions(platform) {
+    const front = platform.length / 2 - platform.frontOverhang;
+    return {front, rear: front - platform.wheelbase};
+  }
+
   function vehicle(build) {
     const {parts, body, tuning} = resolve(build);
     const {platform} = body;
@@ -118,10 +123,14 @@
       return sum + (part.mass ?? 0) * share;
     }, platform.mass * platform.front + addedMass * p.drivetrain.frontMassShare);
     const frontal = frontMass / staticMass;
+    const chassis = p.chassis;
+    const engineOffset = (platform.engineFront - frontal) * platform.wheelbase;
+    const yawInertia = (staticMass - engine.mass) * (platform.wheelbase ** 2 * chassis.yawWheelbaseShare +
+      platform.width ** 2 * chassis.yawWidthShare) + engine.mass * (engineOffset ** 2 + engine.radiusOfGyration ** 2);
     const aero = (key, base = 0) => equipment.reduce((sum, [, part]) => sum + (part[key] ?? 0), base);
     const rotatingMass = (wheels.mass * wheels.inertia + tires.mass) * p.rotatingWheelFactor;
     const car = {
-      parts, body, tuning, staticMass, frontal, rotatingMass, frontDriveShare,
+      parts, body, tuning, staticMass, frontal, rotatingMass, yawInertia, frontDriveShare,
       cg: platform.cg + (engine.cg ?? 0) + suspension.cg + (body.roof.cg ?? 0) + rideHeight.offset * p.chassis.rideCgShare,
       drag: aero('drag', platform.drag) + wheels.aero + rideHeight.drag +
         (tires.front + tires.rear - p.airflow.referenceWidth) * p.airflow.tireDrag,
@@ -182,15 +191,22 @@
       const [x, y, z] = a.point.map((value, axis) => mix(value, b.point[axis], t));
       rows.push({distance, x, y, z});
     }
-    rows.forEach((row, i) => {
+    const signedCurvature = rows.map((row, i) => {
       const before = rows[(i + count - 1) % count];
       const after = rows[(i + 1) % count];
       const ax = row.x - before.x;
       const ay = row.y - before.y;
       const bx = after.x - row.x;
       const by = after.y - row.y;
-      row.curvature = Math.abs(2 * (ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(ax + bx, ay + by)));
       row.grade = clamp((after.z - before.z) / (2 * step), -p.maxGrade, p.maxGrade);
+      return 2 * (ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(ax + bx, ay + by));
+    });
+    const transitionSpan = Math.max(1, Math.round(p.chassis.turnTransitionMeters / step));
+    rows.forEach((row, i) => {
+      const entering = signedCurvature[(i + count - transitionSpan) % count];
+      const leaving = signedCurvature[(i + transitionSpan) % count];
+      row.curvature = Math.abs(signedCurvature[i]);
+      row.yawGradient = Math.sign(signedCurvature[i]) * (leaving - entering) / (2 * transitionSpan * step);
     });
     return {...definition, rows, length, step};
   }
@@ -239,8 +255,11 @@
       (steering.stability + toe.stable) * pace +
       (suspension.support + antiRoll.support + damper.support) * (1 - track.roughness) +
       esc.stability * Math.max(track.roughness * tightness, pace * track.roughness) + camber.lateral;
-    const corner = Math.min(normalFront * (1 + (camber.frontLateral ?? 0)) / car.frontal,
-      normalRear / (1 - car.frontal)) * response;
+    // During turn-in, the front and rear tyres also have to generate a yaw moment.
+    const yawLimit = Math.min(normalFront, normalRear) * chassis.yawLoadShare;
+    const yawDemand = clamp(car.yawInertia * speed ** 2 * (row.yawGradient ?? 0) / car.body.platform.wheelbase, -yawLimit, yawLimit);
+    const corner = Math.min((normalFront * (1 + (camber.frontLateral ?? 0)) - yawDemand) / car.frontal,
+      (normalRear + yawDemand) / (1 - car.frontal)) * response;
     const use = clamp(lateralLoad / corner, 0, 1);
     const longitudinal = (1 + camber.longitudinal) * Math.sqrt(1 - use ** 2);
     return {corner, frontNormal, rearNormal, front: normalFront * longitudinal, rear: normalRear * longitudinal, use,
@@ -250,20 +269,30 @@
   function gearForce(car, speed) {
     const {engine, gearbox, tires} = car.parts;
     const wheelRpm = speed / (tires.radius * p.rpmToRad);
-    let bestForce = 0;
-    let bestGear = gearbox.ratios.length - 1;
+    const {converter} = gearbox;
+    const slip = converter ? clamp(1 - speed / converter.lockSpeed, 0, 1) : 0;
+    const multiplication = mix(1, converter?.stallRatio ?? 1, slip ** 2);
+    const mass = car.staticMass + car.rotatingMass;
+    let best = {force: 0, gear: gearbox.ratios.length - 1, inertia: 0};
+    let bestAcceleration = 0;
     for (const [gear, ratio] of gearbox.ratios.entries()) {
       const crankRatio = ratio * car.finalRatio;
       const rpm = wheelRpm * crankRatio;
       if (rpm > engine.redline) continue;
       const torque = driveTorque(car, Math.max(engine.idle, rpm));
-      const force = torque * crankRatio * car.efficiency / tires.radius;
-      if (force > bestForce) {
-        bestForce = force;
-        bestGear = gear;
+      const inertia = (gearbox.inertia + engine.inertia * (1 - slip)) * (crankRatio / tires.radius) ** 2;
+      const force = torque * crankRatio * car.efficiency * multiplication / tires.radius;
+      const acceleration = force / (mass + inertia);
+      if (acceleration > bestAcceleration) {
+        bestAcceleration = acceleration;
+        best = {force, gear, inertia};
       }
     }
-    return {force: bestForce, gear: bestGear};
+    return best;
+  }
+
+  function shiftDelay(gearbox, previous, next) {
+    return Math.max(0, next - previous) * gearbox.shift * (1 - gearbox.shiftFill);
   }
 
   function resistance(car, row, speed, mass) {
@@ -301,7 +330,8 @@
     return Math.min(tyreLimit * (abs.brakeScale - grip.roughness * abs.roughLoss), available);
   }
 
-  function driveAcceleration(car, grip, row, speed, mass, transmission, standingStart = false) {
+  function driveAcceleration(car, grip, row, speed, mass, gear, standingStart = false) {
+    const {force: transmission, inertia} = gear;
     const frontShare = car.frontDriveShare;
     const rearShare = 1 - frontShare;
     const pitchForce = Math.min(transmission, (rearShare > 0 ? grip.rear : 0) + (frontShare > 0 ? grip.front : 0));
@@ -314,7 +344,7 @@
     const excess = clamp((transmission - tractionLimit) / Math.max(1, tractionLimit), 0, 1);
     const spin = excess * tcs.spinLoss * Math.max(grip.use, grip.roughness);
     const force = Math.min(transmission, tractionLimit) * (1 - spin - esc.intervention * grip.use ** 2);
-    return clamp((force - resistance(car, row, speed, mass)) / (mass + car.rotatingMass),
+    return clamp((force - resistance(car, row, speed, mass)) / (mass + car.rotatingMass + inertia),
       -p.gravity * p.maxLongitudinal, p.gravity * p.maxLongitudinal);
   }
 
@@ -324,20 +354,20 @@
     const straight = {curvature: 0, grade: 0};
     let score = 0;
     for (const condition of conditions) {
-      const {speeds, tireTemp, brakeTemp, curvature, standingStart} = condition;
+      const {speeds, tireTemp, brakeTemp, curvature, yawGradient, standingStart} = condition;
       let time = 0;
       let previousGear = gearForce(car, speeds[0]).gear;
       for (let i = 1; i < speeds.length; i++) {
         const speed = (speeds[i - 1] + speeds[i]) / 2;
-        const {force, gear} = gearForce(car, speed);
+        const gear = gearForce(car, speed);
         const grip = gripForces(car, condition, straight, speed, mass, tireTemp);
-        const acceleration = driveAcceleration(car, grip, straight, speed, mass, force, standingStart);
+        const acceleration = driveAcceleration(car, grip, straight, speed, mass, gear, standingStart);
         time += (speeds[i] - speeds[i - 1]) / Math.max(minimumAcceleration, acceleration) +
-          Math.abs(gear - previousGear) * car.parts.gearbox.shift;
-        previousGear = gear;
+          shiftDelay(car.parts.gearbox, previousGear, gear.gear);
+        previousGear = gear.gear;
       }
       const topSpeed = speeds.at(-1);
-      const cornerSpeed = gripSpeed(car, condition, {curvature}, mass, tireTemp);
+      const cornerSpeed = gripSpeed(car, condition, {curvature, yawGradient}, mass, tireTemp);
       const brakingGrip = gripForces(car, condition, straight, topSpeed, mass, tireTemp);
       const temperature = p.thermalAir + (brakeTemp - p.thermalAir) / car.brakeCooling;
       const deceleration = brakeForce(car, brakingGrip, temperature) / mass;
@@ -366,6 +396,22 @@
     return recommendation;
   }
 
+  function recommendTuning(build) {
+    const candidate = {...build, tuning: {...build.tuning}};
+    const slots = Object.entries(db.tuning).filter(([, definition]) => definition.control !== 'toggle');
+    for (let pass = 0; pass < db.rules.recommendation.tuningPassLimit; pass++) {
+      let changed = false;
+      for (const [slot] of slots) {
+        const choice = recommendPart(candidate, 'tuning', slot);
+        if (!choice || choice === candidate.tuning[slot]) continue;
+        candidate.tuning[slot] = choice;
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    return candidate.tuning;
+  }
+
   function launchTime(car, track, row, mass, temperature) {
     let time = 0;
     let lastGear = 0;
@@ -375,9 +421,9 @@
       const middle = speed + increment / 2;
       const gear = gearForce(car, middle);
       const grip = gripForces(car, track, row, middle, mass, temperature);
-      const acceleration = driveAcceleration(car, grip, row, middle, mass, gear.force, true);
+      const acceleration = driveAcceleration(car, grip, row, middle, mass, gear, true);
       if (acceleration <= 0) return null;
-      if (gear.gear > lastGear) time += (gear.gear - lastGear) * car.parts.gearbox.shift;
+      time += shiftDelay(car.parts.gearbox, lastGear, gear.gear);
       lastGear = gear.gear;
       time += increment / acceleration;
     }
@@ -437,7 +483,7 @@
         const mass = massAt(i);
         const speed = speeds[i];
         const grip = gripAt(i, speed);
-        const acceleration = driveAcceleration(car, grip, rows[i], speed, mass, gearForce(car, speed).force);
+        const acceleration = driveAcceleration(car, grip, rows[i], speed, mass, gearForce(car, speed));
         speeds[j] = Math.min(speeds[j], Math.sqrt(Math.max(p.minSpeed ** 2, speed ** 2 + 2 * acceleration * step)));
       }
 
@@ -457,7 +503,7 @@
         const gear = gearForce(car, speed).gear;
         const nextGear = gearForce(car, nextSpeed).gear;
         const accelerating = nextSpeed > speed;
-        const shiftTime = accelerating && nextGear > gear ? car.parts.gearbox.shift * p.shiftRecovery : 0;
+        const shiftTime = accelerating ? shiftDelay(car.parts.gearbox, gear, nextGear) * p.shiftRecovery : 0;
         const dt = step / meanSpeed + shiftTime;
         const mass = car.staticMass + fuel;
         const work = (mass + car.rotatingMass) * (nextSpeed ** 2 - speed ** 2) / 2 +
@@ -501,5 +547,5 @@
   }
 
   window.ApexPhysics = {clamp, mix, fromDefaults, option, signature, resolve, paintOf, price, fitment, engineFitment, driveShare,
-    recommendPart, vehicle, probe, worldTrack, simulate};
+    axlePositions, recommendPart, recommendTuning, vehicle, probe, worldTrack, simulate};
 })();

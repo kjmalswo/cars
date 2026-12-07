@@ -256,6 +256,12 @@
       persist();
     });
     byId('reset-build').addEventListener('click', resetBuild);
+    byId('apply-recommended-tuning').addEventListener('click', () => {
+      state.draft.tuning = physics.recommendTuning(state.draft);
+      persist();
+      showDraft();
+      announce(copy.recommendedTuningApplied);
+    });
     byId('ride-height-shortcut').addEventListener('click', () => {
       activeSlots.tuning = 'rideHeight';
       selectPartGroup('tuning');
@@ -594,6 +600,7 @@
     byId('category-name').textContent = definition.label;
     byId('category-detail').textContent = definition.detail;
     byId('ride-height-shortcut').hidden = group !== 'parts' || slot !== 'suspension';
+    byId('apply-recommended-tuning').hidden = group !== 'tuning';
     const grid = byId('parts-grid');
     const focusedPart = grid.contains(document.activeElement) ? document.activeElement?.dataset.part : '';
     if (slot === 'electronics') {

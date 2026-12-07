@@ -2,7 +2,7 @@
   'use strict';
 
   const db = window.GAME_DB;
-  const {clamp, mix, resolve, paintOf} = window.ApexPhysics;
+  const {clamp, mix, resolve, paintOf, axlePositions} = window.ApexPhysics;
   const tau = Math.PI * 2;
   const telemetryInk = {
     light: {
@@ -285,8 +285,9 @@
     oval(ctx, 73, 89, 61, 8, '#19242b80');
     const rear = 16 - length;
     const front = 129 + length;
-    const archA = 39 - (chassis.wheelbase - 2.65) * 14;
-    const archB = 109 + (chassis.wheelbase - 2.65) * 14;
+    const axles = axlePositions(chassis);
+    const archA = mix(rear, front, 0.5 + axles.rear / chassis.length);
+    const archB = mix(rear, front, 0.5 + axles.front / chassis.length);
     const top = 39 - raised - (kind === 'roof' ? variant * 2.4 : 0);
     const cabinX = t => mix(rear, front, 0.5 + (chassis.cabin + (0.5 - t) * chassis.cabinLength) / chassis.length);
     ctx.beginPath();
@@ -338,8 +339,9 @@
       const upper = glass.map(([t, , edge]) => glassPoint(t, edge));
       const lower = glass.map(([t, edge]) => glassPoint(t, edge)).reverse();
       polygon(ctx, [...upper, ...lower], '#283d4c', '#c3d4d7', 1.1);
-      for (const t of pillars) {
-        line(ctx, [glassPoint(t, interpolate(glass, t, 2)), glassPoint(t, interpolate(glass, t, 1))], '#889aa5', 1.3);
+      for (const [bottom, top, width] of pillars) {
+        line(ctx, [glassPoint(top, interpolate(glass, top, 2)), glassPoint(bottom, interpolate(glass, bottom, 1))],
+          '#889aa5', width * (front - rear) * chassis.cabinLength / chassis.length);
       }
       if (doorStations) {
         const sill = doorStations.slice().reverse().map(t => [cabinX(t), 77]);

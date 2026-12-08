@@ -289,12 +289,13 @@
     const archA = mix(rear, front, 0.5 + axles.rear / chassis.length);
     const archB = mix(rear, front, 0.5 + axles.front / chassis.length);
     const top = 39 - raised - (kind === 'roof' ? variant * 2.4 : 0);
+    const belt = 58 - (chassis.form.belt[4] - 0.74) * 43;
     const cabinX = t => mix(rear, front, 0.5 + (chassis.cabin + (0.5 - t) * chassis.cabinLength) / chassis.length);
     ctx.beginPath();
     ctx.moveTo(rear - 2, 78);
     ctx.lineTo(rear, 62 - (kind === 'bumper' ? variant * 2 : 0));
     if (chassis.form) {
-      const roofPoints = chassis.form.roofLine.slice().reverse().map(([t, fraction]) => [cabinX(t), mix(54, top, fraction)]);
+      const roofPoints = chassis.form.roofLine.slice().reverse().map(([t, fraction]) => [cabinX(t), mix(belt, top, fraction)]);
       ctx.lineTo(...roofPoints[0]);
       for (const [i, point] of roofPoints.slice(1, -1).entries()) {
         const next = roofPoints[i + 2];
@@ -334,7 +335,7 @@
         const b = points[index];
         return mix(a[column], b[column], (station - a[0]) / (b[0] - a[0]));
       };
-      const glassPoint = (t, u) => [cabinX(t), mix(54, top + 3, u * interpolate(profile, t, 1))];
+      const glassPoint = (t, u) => [cabinX(t), mix(belt, top + 3, u * interpolate(profile, t, 1))];
       const {glass, pillars, doorStations} = sculpt;
       const upper = glass.map(([t, , edge]) => glassPoint(t, edge));
       const lower = glass.map(([t, edge]) => glassPoint(t, edge)).reverse();
@@ -351,13 +352,13 @@
         const hingeSill = Math.min(archB - 12, hingeTop + door.hingeRake * pixelsPerMetre);
         const rearTop = quarter - door.quarterReach * pixelsPerMetre;
         const rearSill = Math.max(archA + 12, rearTop);
-        line(ctx, [[rearTop, 54], [mix(rearTop, rearSill, 0.37), 65], [rearSill, 78],
-          [hingeSill, 78], [hingeTop, 55]], '#344956', 1.3);
-        line(ctx, [[center, 54], [center + door.centerRake * pixelsPerMetre, 78]], '#344956', 1.3);
+        line(ctx, [[rearTop, belt], [mix(rearTop, rearSill, 0.37), mix(belt, 78, 0.49)], [rearSill, 78],
+          [hingeSill, 78], [hingeTop, belt]], '#344956', 1.3);
+        line(ctx, [[center, belt], [center + door.centerRake * pixelsPerMetre, 78]], '#344956', 1.3);
         const handleWidth = db.rules.showroom.detail.door.fourDoor.handleSize[0] * pixelsPerMetre;
         for (const x of [mix(rearTop, rearSill, 0.37), center]) {
           const start = x + door.handleInset * pixelsPerMetre;
-          line(ctx, [[start, 62], [start + handleWidth, 62]], '#a9b8c2', 1.1);
+          line(ctx, [[start, belt + 7], [start + handleWidth, belt + 7]], '#a9b8c2', 1.1);
         }
       } else if (doorStations) {
         const sill = doorStations.slice().reverse().map(t => [cabinX(t), 77]);

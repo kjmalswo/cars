@@ -637,12 +637,16 @@
       card.classList.toggle('is-expensive', expensive);
       const top = create('span', 'part-top');
       const image = create('span', 'part-image');
-      image.append(drawing.partImage(definition.icon, item));
+      const style = item.factory ? {...item, ...platform.form.factory[slot]} : item;
+      image.append(drawing.partImage(definition.icon, style, item.factory ? draft : undefined));
       top.append(image);
       const status = selected ? copy.fitted : fitment ? copy.engineBayTooSmall : locked ? copy.locked : expensive ? copy.overBudgetLabel : '';
       if (status) top.append(create('span', 'part-status', status));
       let metrics = item.detail;
       if (slot === 'engine') metrics += ' · ' + item.mass + ' ' + copy.massUnit;
+      if (slot === 'platform') metrics += ' · ' + format(copy.platformDimensions, {
+        length: item.length.toFixed(2), wheelbase: item.wheelbase.toFixed(2),
+      });
       if (slot === 'torqueSplit') metrics = driveRatio(physics.driveShare(platform, item)) + ' · ' + metrics;
       card.append(top, create('span', 'part-title', item.name), create('span', 'part-detail', metrics),
         create('span', 'part-price mono', credit(item.price)));

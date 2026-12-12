@@ -355,7 +355,7 @@
         line(ctx, [[rearTop, belt], [mix(rearTop, rearSill, 0.37), mix(belt, 78, 0.49)], [rearSill, 78],
           [hingeSill, 78], [hingeTop, belt]], '#344956', 1.3);
         line(ctx, [[center, belt], [center + door.centerRake * pixelsPerMetre, 78]], '#344956', 1.3);
-        const handleWidth = db.rules.showroom.detail.door.fourDoor.handleSize[0] * pixelsPerMetre;
+        const handleWidth = db.rules.showroom.detail.door.panels.handleSize[0] * pixelsPerMetre;
         for (const x of [mix(rearTop, rearSill, 0.37), center]) {
           const start = x + door.handleInset * pixelsPerMetre;
           line(ctx, [[start, belt + 7], [start + handleWidth, belt + 7]], '#a9b8c2', 1.1);
